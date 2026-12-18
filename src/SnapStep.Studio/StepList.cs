@@ -1,0 +1,173 @@
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using SnapStep.Core;
+
+namespace SnapStep.Studio;
+
+public partial class MainWindow
+{
+    private bool CanDelete(Step item) => item.Hidden || timeline.Current.Steps.Any(s => !s.Hidden && !s.IsTitleCard && s.Id != item.Id);
+
+    private void AddTitleCardClick(object sender, RoutedEventArgs e) =>
+        EditStep(timeline.Current.Steps[0].Id, "insertStep", "title");
+
+    private void MoveStep(string id, int index) =>
+        EditStep(id, "moveTo", (index + 1).ToString(CultureInfo.InvariantCulture));
+
+    private void EditStep(string id, string field, string value) => Run(() =>
+    {
+        if (!HasProject || recordingWorkflow || reviewing || busy != null || timeline.Pending != null || Dirty)
+        {
+            Show("Finish the request or save your draft before changing the step list.", true);
+            return;
+        }
+        StopPlayback();
+        CancelPick();
+        var snapshot = timeline.Current;
+        var item = snapshot.Get(id);
+        int index = snapshot.Steps.IndexOf(item);
+        timeline.Execute(snapshot.Revision, [new(id, item.Evidence, field, value)]);
+        var revised = timeline.Current.Steps;
+        selected = field switch
+        {
+            "insertStep" or "duplicateStep" => revised[index + (value == "after" ? 1 : 0)].Id,
+            "deleteStep" when selected == id => revised[Math.Min(index, revised.Length - 1)].Id,
+            "deleteStep" => selected,
+            _ => id
+        };
+        if (field == "insertStep") mode = Mode.Guided;
+        Refresh();
+        if (field == "insertStep") { TitleInput.Focus(); TitleInput.SelectAll(); }
+        Show(field switch
+        {
+            "insertStep" when value == "title" => "Edit the tutorial title and learning objective in Guided.",
+            "insertStep" => "Step inserted. Edit the title, directions and click target in Guided.",
+            "duplicateStep" => "Step duplicated. You can edit the copy independently.",
+            "deleteStep" => "Step deleted from the guide. Undo restores it.",
+            _ => $"Moved to step {StepIndex + 1}. Undo restores the previous order."
+        });
+    });
+
+    private FrameworkElement StepGrip(int index)
+    {
+        var dots = new GeometryGroup();
+        foreach (double x in new[] { 2d, 7d, 12d })
+            foreach (double y in new[] { 2d, 7d }) dots.Children.Add(new EllipseGeometry(new(x, y), 1.25, 1.25));
+        return new Border
+        {
+            Height = 26, VerticalAlignment = VerticalAlignment.Center, Background = Brushes.Transparent,
+            Cursor = Cursors.SizeNS, ToolTip = $"Drag to move step {index + 1}",
+            Child = new System.Windows.Shapes.Path
+            {
+                Data = dots, Fill = Muted, HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            }
+        };
+    }
+
+    private Button InsertBetween(Step preceding, int index)
+    {
+        var insert = new Button
+        {
+            Style = (Style)FindResource("InsertGap"),
+            ToolTip = $"Insert step between {index + 1} and {index + 2}",
+            IsEnabled = timeline.Pending == null && timeline.Current.Steps.Length < Timeline.MaxSteps
+        };
+        insert.Click += (_, _) => EditStep(preceding.Id, "insertStep", "after");
+        return insert;
+    }
+
+    private Grid StepCard(Button select, Step step, int index)
+    {
+        ConfigureStepRow(select, step, index);
+        // The grid also hosts the insertion marker while dragging.
+        return new Grid { Children = { select } };
+    }
+
+    private bool draggingStep;
+    private Border? dropMarker;
+
+    private void ClearStepDrag()
+    {
+        if (dropMarker?.Parent is Grid parent)
+        {
+            parent.Children.Remove(dropMarker);
+            parent.ClearValue(Panel.ZIndexProperty);
+        }
+        dropMarker = null;
+        draggingStep = false;
+    }
+
+    internal static int DropIndex(int from, int gap) => gap > from ? gap - 1 : gap;
+
+    private void ConfigureStepRow(Button button, Step step, int index)
+    {
+        var menu = new ContextMenu { FontFamily = FontFamily };
+        void Option(string label, Action run, bool enabled = true)
+        {
+            var option = new MenuItem { Header = label, IsEnabled = enabled && timeline.Pending == null };
+            option.Click += (_, _) => run();
+            menu.Items.Add(option);
+        }
+        bool room = timeline.Current.Steps.Length < Timeline.MaxSteps;
+        Option("Insert before", () => EditStep(step.Id, "insertStep", "before"), room);
+        Option("Insert after", () => EditStep(step.Id, "insertStep", "after"), room);
+        Option("Duplicate step", () => EditStep(step.Id, "duplicateStep", "after"), room);
+        if (projectFile != null && !step.IsTitleCard)
+        {
+            menu.Items.Add(new Separator());
+            Option("Re-record step…", () => ReRecord(step.Id, range: false));
+            Option("Re-record range…", () => ReRecord(step.Id, range: true),
+                index + 1 < timeline.Current.Steps.Length && !timeline.Current.Steps[index + 1].IsTitleCard);
+        }
+        menu.Items.Add(new Separator());
+        Option("Move up", () => MoveStep(step.Id, index - 1), index > 0);
+        Option("Move down", () => MoveStep(step.Id, index + 1), index < timeline.Current.Steps.Length - 1);
+        menu.Items.Add(new Separator());
+        Option("Delete step", () => EditStep(step.Id, "deleteStep", "delete"), CanDelete(step));
+        button.ContextMenu = menu;
+
+        // Keep the drag inside Studio. The button already captures the mouse for a normal click.
+        Point start = default;
+        int gap = index;
+        button.PreviewMouseLeftButtonDown += (_, e) => start = e.GetPosition(StepScroll);
+        button.PreviewMouseMove += (_, e) =>
+        {
+            if (!button.IsMouseCaptured || e.LeftButton != MouseButtonState.Pressed || timeline.Pending != null) return;
+            var p = e.GetPosition(StepScroll);
+            if (!draggingStep && Math.Abs(p.Y - start.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+            draggingStep = true;
+            if (p.Y < 16) StepScroll.LineUp();
+            if (p.Y > StepScroll.ActualHeight - 16) StepScroll.LineDown();
+            var rows = Navigation.Children.OfType<Grid>().ToArray();
+            if (rows.Length == 0) return;
+            gap = Array.FindIndex(rows, row => e.GetPosition(row).Y < row.ActualHeight / 2);
+            if (gap == -1) gap = rows.Length;
+            var target = rows[Math.Min(gap, rows.Length - 1)];
+            dropMarker ??= new Border { Height = 3, Background = Palette("Blue"), IsHitTestVisible = false };
+            if (dropMarker.Parent is Grid prior)
+            {
+                prior.Children.Remove(dropMarker);
+                prior.ClearValue(Panel.ZIndexProperty);
+            }
+            Panel.SetZIndex(target, 1);
+            dropMarker.VerticalAlignment = gap == rows.Length ? VerticalAlignment.Bottom : VerticalAlignment.Top;
+            dropMarker.Margin = gap > 0 && gap < rows.Length ? new Thickness(0, -11, 0, 0) : default;
+            target.Children.Add(dropMarker);
+        };
+        button.PreviewMouseLeftButtonUp += (_, e) =>
+        {
+            if (!draggingStep) return;
+            e.Handled = true;
+            ClearStepDrag();
+            button.ReleaseMouseCapture();
+            int destination = DropIndex(index, gap);
+            if (destination != index && new Rect(StepScroll.RenderSize).Contains(e.GetPosition(StepScroll)))
+                MoveStep(step.Id, destination);
+        };
+        button.LostMouseCapture += (_, _) => ClearStepDrag();
+    }
+}

@@ -1,0 +1,68 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Media;
+using SnapStep.Core;
+using Path = System.Windows.Shapes.Path;
+
+namespace SnapStep.Studio;
+
+public partial class MainWindow
+{
+    private const string MouseOutline = "M12 2 C6 2 4 5 4 10 V14 C4 24 20 24 20 14 V10 C20 5 18 2 12 2 Z M4 10 H20 M12 2 V10";
+    private static readonly Dictionary<Gesture, (string Day, string Night, string Outline, string? Fill)> ActionIcons = new()
+    {
+        [Gesture.Click] = ("#075CB7", "#82C5FF", MouseOutline, "M12 2 C6 2 4 5 4 10 H12 Z"),
+        [Gesture.RightClick] = ("#8030A5", "#D9A6FF", MouseOutline, "M12 2 C18 2 20 5 20 10 H12 Z"),
+        [Gesture.DoubleClick] = ("#B23170", "#FFA1CE", "M5 6 L6 21 L10 17 L13 22 L16 20 L13 15 H19 Z M5 2 V1 M1 6 H2 M10 3 L12 1", null),
+        [Gesture.ScrollUp] = ("#08704F", "#6DE5B1", "M5 11 L12 4 L19 11 M12 5 V21 M5 19 L12 12 L19 19", null),
+        [Gesture.ScrollDown] = ("#066B78", "#6BDBEB", "M5 5 L12 12 L19 5 M12 3 V19 M5 13 L12 20 L19 13", null),
+        [Gesture.ScrollLeft] = ("#836008", "#F9D777", "M11 5 L4 12 L11 19 M5 12 H21 M19 5 L12 12 L19 19", null),
+        [Gesture.ScrollRight] = ("#A73B1A", "#FFA48B", "M5 5 L12 12 L5 19 M3 12 H19 M13 5 L20 12 L13 19", null),
+        [Gesture.Drag] = ("#AC4C05", "#FFB068", "M5 14 V5 H20 M15 1 L20 5 L15 10 M2 17 H8 V23 H2 Z", null),
+        [Gesture.Move] = ("#5340B0", "#B6A6FF", "M12 2 V22 M2 12 H22 M8 6 L12 2 L16 6 M8 18 L12 22 L16 18 M6 8 L2 12 L6 16 M18 8 L22 12 L18 16", null),
+        [Gesture.TypeText] = ("#924150", "#FFADB5", "M4 8 V4 H16 V8 M10 4 V20 M6 20 H14 M20 8 V20", null),
+        [Gesture.Shortcut] = ("#435BB2", "#A7BBFF", "M2 5 H22 V19 H2 Z M6 10 H7 M11 10 H12 M16 10 H17 M8 15 H16", null),
+        [Gesture.Result] = ("#516724", "#BAE583", "M22 12 A10 10 0 1 1 2 12 A10 10 0 1 1 22 12 M7 12 L11 16 L17 9", null)
+    };
+
+    private Brush ActionColor(Gesture gesture, bool onDark)
+    {
+        var icon = ActionIcons[gesture];
+        if (SystemParameters.HighContrast) return Palette("Ink");
+        return ColorBrush(onDark ? icon.Night : icon.Day);
+    }
+
+    private static Viewbox ActionIcon(Gesture gesture, Brush ink, double size)
+    {
+        var icon = ActionIcons[gesture];
+        var canvas = new Canvas { Width = 24, Height = 24 };
+        if (icon.Fill != null) canvas.Children.Add(new Path { Data = Geometry.Parse(icon.Fill), Fill = ink });
+        canvas.Children.Add(new Path
+        {
+            Data = Geometry.Parse(icon.Outline), Stroke = ink, StrokeThickness = 2.2,
+            StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round
+        });
+        return new Viewbox { Child = canvas, Width = size, Height = size, Margin = new(0, 0, 5, 0), IsHitTestVisible = false };
+    }
+
+    private static int DisplaySeconds(Step step) => step.IsTitleCard ? TitleCard.MinimumSeconds(step.Seconds) : step.Seconds;
+
+    private DockPanel ActionSummary(Step item, Gesture gesture, string action)
+    {
+        var ink = item.IsTitleCard ? Palette("Purple") : ActionColor(gesture, ((SolidColorBrush)Palette("Surface")).Color.R < 128);
+        var line = new DockPanel { Margin = new(0, 4, 0, 0) };
+        if (item.IsTitleCard)
+            line.Children.Add(new Path { Stroke = ink, StrokeThickness = 1.5, Margin = new(1, 2, 5, 0),
+                Data = Geometry.Parse("M1 1 H15 V13 H1 Z M4 5 H12 M4 9 H9") });
+        else line.Children.Add(ActionIcon(gesture, ink, 16));
+        var label = Text(action, 12, true, ink);
+        label.TextWrapping = TextWrapping.NoWrap;
+        label.TextTrimming = TextTrimming.CharacterEllipsis;
+        if (item.Hidden || NavigatorWidth.Width.Value > 200)
+            label.Inlines.Add(new Run(item.Hidden ? "  ·  Hidden" : $"  ·  {DisplaySeconds(item)}s")
+                { Foreground = Muted, FontWeight = FontWeights.Normal });
+        line.Children.Add(label);
+        return line;
+    }
+}

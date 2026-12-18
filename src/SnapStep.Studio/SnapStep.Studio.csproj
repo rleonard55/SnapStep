@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+    <AssemblyName>SnapStep</AssemblyName>
+    <Version>2.0.0</Version>
+    <!-- Keep the public 2.0 release newer than the last Preview 47 MSI. -->
+    <WindowsInstallerVersion>2.0.48</WindowsInstallerVersion>
+    <ApplicationIcon>Assets\SnapStep.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <RootNamespace>SnapStep.Studio</RootNamespace>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(StartupProbe)' == 'true'">
+    <AssemblyTitle>SnapStep Startup Probe</AssemblyTitle>
+    <DefineConstants>$(DefineConstants);SNAPSTEP_STARTUP_PROBE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Avoid generating native code for the large Windows API projection used by capture and export. -->
+    <PublishReadyToRunExclude Include="Microsoft.Windows.SDK.NET.dll" />
+    <Resource Include="Assets\SnapStep.ico" />
+    <Resource Include="Assets\SnapStep.png" />
+    <Content Include="Assets/Guides/Getting started with SnapStep.snapstep" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"
+             Condition="Exists('Assets/Guides/Getting started with SnapStep.snapstep')" />
+    <None Remove="Assets/Sounds/mouse_click.wav" />
+    <None Update="Assets/Sounds/*.wav;Assets/Sounds/*.mp3;Assets/Sounds/*.m4a" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
+    <None Update="Assets/Sounds/*.wav;Assets/Sounds/*.mp3;Assets/Sounds/*.m4a" Condition="'$(IncludeLocalAudio)' == 'true'" CopyToPublishDirectory="PreserveNewest" />
+    <ProjectReference Include="../SnapStep.Core/SnapStep.Core.csproj" />
+    <PackageReference Include="System.Speech" Version="10.0.16" />
+    <None Update="EdgeSpeech/speech.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <PropertyGroup>
+    <EdgeSpeechRuntime Condition="'$(EdgeSpeechRuntime)' == ''">$(MSBuildProjectDirectory)/../../artifacts/OnlineVoiceBuild/EdgeSpeech</EdgeSpeechRuntime>
+  </PropertyGroup>
+  <ItemGroup Condition="Exists('$(EdgeSpeechRuntime)/python.exe')">
+    <None Include="$(EdgeSpeechRuntime)/**/*" Exclude="$(EdgeSpeechRuntime)/speech.py;$(EdgeSpeechRuntime)/**/__pycache__/**/*;$(EdgeSpeechRuntime)/packages/bin/**/*"
+          Link="EdgeSpeech/%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

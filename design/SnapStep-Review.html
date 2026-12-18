@@ -1,0 +1,712 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>SnapStep 2.0 • Design review</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden}
+body{background:#151d29;color:#1b1b1b;font-family:Inter,"Segoe UI Variable","Segoe UI",Arial,sans-serif;font-size:14px}
+main{position:absolute;inset:0 0 54px;display:grid;place-items:center;overflow:hidden}
+#stage{position:absolute;left:50%;top:50%;transform-origin:center center;box-shadow:0 20px 55px #0003}
+#stage *{flex-shrink:0;position:relative;min-width:0;min-height:0}
+#stage [data-to]{cursor:pointer}
+#stage [data-to]:hover,#stage [data-to]:focus-visible,body.hints [data-to]{outline:2px solid #2284db;outline-offset:1px;z-index:2}
+footer{position:absolute;bottom:0;display:flex;align-items:center;gap:10px;left:0;right:0;height:54px;border-top:solid 1px #41536b;background:#101925;color:#dde8fb;padding:8px 18px;font-size:13px}
+footer button,select{font:inherit;background:#203349;border:1px solid #475c72;color:inherit;padding:6px 10px;cursor:pointer;border-radius:5px;text-decoration:none;white-space:nowrap}
+footer button:hover,select:focus{background:#214d79}footer label{white-space:nowrap}
+footer select{max-width:33vw;min-width:0}
+#hint{flex:1;margin-left:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#b9cce5}
+@media(max-width:900px){.extra,#hint{display:none}footer{gap:5px;font-size:12px;padding:8px}footer select{max-width:38vw}}
+</style>
+</head>
+<body><main><div id="stage"></div></main>
+<footer aria-label="Design review controls">
+<button id="home">Start</button><button id="goBack">Back</button><button id="previous" aria-label="Previous screen">‹</button><select id="screens" aria-label="Screen"></select><button id="next" aria-label="Next screen">›</button>
+<span id="hint" aria-live="polite"></span>
+<button id="theme" class="extra">Other story</button>
+<label class="extra"><input type="checkbox" id="hints"> Show links</label>
+</footer>
+<script>
+;(function(){
+'use strict'
+const bx=0,by=0
+const definitions=[["00","Start here",{"cover":"Choose a walkthrough","map":"Design directory","flow":"Review journey"}],["01","Design language",{"foundation":"Theme and typography","kit":"Component states","keys":"Keyboard and accessibility"}],["02","Projects",{"welcome":"Welcome","library":"Your projects","create":"Project details","archive":"Archive and recovery","remove":"Remove project"}],["03","ChatGPT",{"sign":"Connect ChatGPT","browser":"Waiting for browser consent","account":"Account and usage","limit":"Usage limit","offline":"Work offline"}],["04","Choose scope",{"pick":"Select one window","ready":"Check what is captured","count":"Recording countdown"}],["05","Record",{"live":"Selected window recording","pause":"Paused by author","lost":"Focus lost","blocked":"Protected window","snap":"Supplemental keyframe","stop":"Stop and save"}],["06","Prepare the draft",{"saved":"Saved on this PC","preflight":"Check before sending","send":"Approve data transfer","generate":"Generating draft","fallback":"Local draft","gap":"Capture gap"}],["07","Guided Studio",{"edit":"Guided Studio","organize":"Organize steps","merge":"Merge selection","merged":"Updated timeline","focus":"Focus on canvas","edited":"Corrected step"}],["08","Assistant Studio",{"assistant":"Ask about this step","proposal":"Review suggestion","applied":"Accepted changes","undo":"Command and undo","reject":"Suggestion dismissed"}],["09","Canvas inspectors",{"target":"Target and evidence","repick":"Pick a new target","text":"Edit instruction","screen":"Screenshot properties","annotation":"Edit annotation","timing":"Timing and narration"}],["10","Privacy",{"privacy":"Review findings","mask":"Position a solid mask","protected":"Protected output","purge":"Permanently purge source","purged":"Source removed"}],["11","Sign-off",{"issues":"Checks need attention","review":"Review images and text","checked":"Revision checks complete","approved":"Approved revision","stale":"Review invalidated"}],["12","Playback and output",{"preview":"Walkthrough preview","playing":"Playing next step","export":"Choose HTML outputs","article":"Knowledge article","render":"Writing offline files","done":"Files saved","failed":"Export interrupted"}],["13","Guided simulation",{"sim":"Set up guided practice","rules":"Interaction and branching","practice":"Try a hotspot","hint":"Hint and retry","typing":"Practice a sample value","complete":"Practice summary"}],["14","Documents",{"document":"Printable guide","layout":"Template and page breaks","print":"Word and PDF outputs"}],["15","Multimedia",{"media":"Video timeline","narrate":"Voice and pronunciation","captions":"Captions and zoom","movie":"Render video","movieDone":"Video and captions saved"}],["16","MCP control",{"mcp":"Local MCP server","pair":"Pair assistant","grant":"Project permissions","session":"Active session","approval":"Recording request","activity":"Activity history","revoke":"Revoke access","revoked":"Access ended"}],["17","Preferences and policy",{"settings":"Preferences","policy":"Organization policy","storage":"Storage and retention","access":"Accessibility","extension":"Browser adapter","remote":"Remote client","deploy":"Managed deployment"}],["18","Recovery",{"disk":"Insufficient disk space","recover":"Interrupted project","auth":"Authorization expired","broken":"Damaged project","diagnostic":"Diagnostics"}],["19","Window sizes",{"compact":"Compact laptop","small":"Narrow window","wide":"Large desktop","alternate":"Alternate color theme"}],["20","Engineering handoff",{"commands":"Command coverage","safety":"Approval boundaries","gates":"Release gates"}]],remaining=new Set(["Asim","Arules","Bsim","Brules","Amedia","Anarrate","Acaptions","Amovie","AmovieDone","Bmedia","Bnarrate","Bcaptions","Bmovie","BmovieDone","Amcp","Apair","Agrant","Asession","Aactivity","Bmcp","Bpair","Bgrant","Bsession","Bactivity","Asettings","Apolicy","Astorage","Aaccess","Aextension","Aremote","Adeploy","Bsettings","Bpolicy","Bstorage","Baccess","Bextension","Bremote","Bdeploy","Adiagnostic","Bdiagnostic","Acompact","Asmall","Awide","Aalternate","Bcompact","Bsmall","Bwide","Balternate"])
+const reviewKeys=["Acover","Amap","Aflow","Afoundation","Akit","Akeys","Awelcome","Alibrary","Acreate","Aarchive","Aremove","Bwelcome","Blibrary","Bcreate","Barchive","Bremove","Asign","Abrowser","Aaccount","Alimit","Aoffline","Bsign","Bbrowser","Baccount","Blimit","Boffline","Apick","Aready","Acount","Bpick","Bready","Bcount","Alive","Apause","Alost","Ablocked","Asnap","Astop","Blive","Bpause","Blost","Bblocked","Bsnap","Bstop","Asaved","Apreflight","Asend","Agenerate","Afallback","Agap","Bsaved","Bpreflight","Bsend","Bgenerate","Bfallback","Bgap","Aedit","Aorganize","Amerge","Amerged","Afocus","Aedited","Bedit","Borganize","Bmerge","Bmerged","Bfocus","Bedited","Aassistant","Aproposal","Aapplied","Aundo","Areject","Bassistant","Bproposal","Bapplied","Bundo","Breject","Atarget","Arepick","Atext","Ascreen","Aannotation","Atiming","Btarget","Brepick","Btext","Bscreen","Bannotation","Btiming","Aprivacy","Amask","Aprotected","Apurge","Apurged","Bprivacy","Bmask","Bprotected","Bpurge","Bpurged","Aissues","Areview","Achecked","Aapproved","Astale","Bissues","Breview","Bchecked","Bapproved","Bstale","Apreview","Aplaying","Aexport","Aarticle","Arender","Adone","Afailed","Bpreview","Bplaying","Bexport","Barticle","Brender","Bdone","Bfailed","Asim","Arules","Apractice","Ahint","Atyping","Acomplete","Bsim","Brules","Bpractice","Bhint","Btyping","Bcomplete","Adocument","Alayout","Aprint","Bdocument","Blayout","Bprint","Amedia","Anarrate","Acaptions","Amovie","AmovieDone","Bmedia","Bnarrate","Bcaptions","Bmovie","BmovieDone","Amcp","Apair","Agrant","Asession","Aapproval","Aactivity","Arevoke","Arevoked","Bmcp","Bpair","Bgrant","Bsession","Bapproval","Bactivity","Brevoke","Brevoked","Asettings","Apolicy","Astorage","Aaccess","Aextension","Aremote","Adeploy","Bsettings","Bpolicy","Bstorage","Baccess","Bextension","Bremote","Bdeploy","Adisk","Arecover","Aauth","Abroken","Adiagnostic","Bdisk","Brecover","Bauth","Bbroken","Bdiagnostic","Acompact","Asmall","Awide","Aalternate","Bcompact","Bsmall","Bwide","Balternate","Acommands","Asafety","Agates"],F=Object.fromEntries(reviewKeys.map(key=>[key,key]))
+const host=document.getElementById('stage'),select=document.getElementById('screens'),historyList=[]
+const fonts=['Regular','Medium','Semi Bold','Bold','Icons']
+const S={Micro:[10,14,500],Small:[11,16,400],Caption:[12,16,400],Label:[12,16,600],Body:[14,20,400],Action:[14,20,600],Subhead:[16,22,600],Heading:[20,28,600],Title:[28,36,600],Hero:[40,48,600],Display:[60,82,600]}
+let currentId=null,idx=0,now='',O=false,D=false,curr=null
+const V={},ids=[],links=[],props={},comps={},pal={"base":["F3F3F3","202020"],"surface":["FFFFFF","2B2B2B"],"raised":["FFFFFF","343434"],"inset":["F8F9FB","252525"],"text":["1B1B1B","FFFFFF"],"muted":["5D5D5D","C9C9C9"],"line":["E2E4E8","424242"],"edge":["C8CBD0","666666"],"blue":["005FB8","60CDFF"],"onBlue":["FFFFFF","1B1B1B"],"selection":["E5F1FD","163D53"],"purple":["5B38AC","CAB5FF"],"onPurple":["FFFFFF","1B1B1B"],"lavender":["F1EDFF","3C305A"],"ok":["107C10","6CCB5F"],"mint":["DCF5E6","133D2C"],"warning":["8A4900","FCE100"],"butter":["FFF3D5","493B1D"],"danger":["C42B1C","FF99A4"],"rose":["FDE7E9","562932"],"canvas":["E9ECF1","191B1F"],"ink":["132338","132338"],"navy":["102A45","102A45"],"white":["FFFFFF","FFFFFF"],"sea":["1A6959","1A6959"],"sky":["A4E2FF","A4E2FF"],"cyan":["60CDFF","60CDFF"],"rec":["C42B1C","C42B1C"],"pink":["FFE5E8","FFE5E8"],"pale":["F3F7FB","F3F7FB"],"ghost":["C5D3E4","C5D3E4"],"shadowText":["4E627A","4E627A"],"violet":["5B38AC","5B38AC"],"lilac":["E9E0FF","E9E0FF"],"link":["005FB8","005FB8"],"green":["D9F4EC","D9F4EC"],"black":["14171C","14171C"]}
+const paint=(k,opacity=1)=>'#'+pal[k][D?1:0]+Math.round(opacity*255).toString(16).padStart(2,'0')
+function obj(){
+return {id:++idx,children:[],appendChild(n){this.children.push(n);n.parent=this},resize(w,h){this.width=w;this.height=h},setBoundVariable(){},addComponentProperty(k){return k}}}
+const figma={createText:obj,createAutoLayout:obj,createComponent:obj}
+function family(name,variants,w,h,columns,x,y,build){comps[name]=build}
+function inst(a,fam,state,vals={}){
+ const n=obj();a.appendChild(n);comps[fam](n,state,(s,key='Title',parent=n,st='Action',color='text',w=0)=>label(parent,vals[key]||s,st,color,w));n.name=fam+' / '+state;return n
+}
+const symbols={play:'e768',pause:'e769',prev:'e892',next:'e893',stop:'e71a',check:'e73e',ok:'e73e',warn:'e7ba',error:'ea39',info:'e946',record:'e7c8',home:'e80f',back:'e72b',arrow:'e72a',right:'e76c',down:'e70d',up:'e70e',add:'e710',close:'e711',cloud:'e753',brush:'e790',screen:'e7f4',video:'e714',doc:'e8a5',article:'e8a5',photo:'eb9f',book:'e82d',note:'e70b',mouse:'e962',playbook:'e8b2',magic:'e735',star:'e735',edit:'e70f',eye:'e7b3',eyeOff:'ed1a',secure:'e72e',lock:'e72e',user:'e77b',users:'e716',settings:'e713',grid:'e80a',list:'ea37',undo:'e7a7',redo:'e7a6',expand:'e740',zoom:'e71e',download:'e896',folder:'e8b7',open:'e8e5',copy:'e8c8',search:'e721',filter:'e71c',time:'e823',calendar:'e787',dots:'e712',screenShare:'e7f4',mic:'e720',voice:'e767',link:'e71b',swap:'e8ab',target:'e81d',trash:'e74d',auto:'e721',send:'e724',key:'e765',cut:'e8c6',refresh:'e72c',minus:'e738',plus:'e710',pin:'e718',save:'e74e',server:'e950',history:'e81c',apps:'e80a',menu:'e700',logout:'e8ac',chat:'e8bd',code:'e943',help:'e897',tune:'e713',fit:'e9a6',text:'e8d2',square:'e739',tick:'e73a',replay:'e72c',shield:'ea18',language:'e774',crop:'e7a8',printer:'e749',flag:'e7c1',mail:'e715',keyboard:'e765',device:'e7f4',branch:'e8ab'}
+
+function track(n){ids.push(n.id);return n}
+function bind(n,field,v,k='Space'){n[field]=v;if(V[k+v])n.setBoundVariable(field,V[k+v])}
+function decorate(n,fill,rad=0,edge=null){n.fills=fill?[paint(fill)]:[];if(rad)bind(n,'cornerRadius',rad,'Radius');if(edge){n.strokes=[paint(edge)];n.strokeAlign='INSIDE';n.strokeWeight=1}return n}
+function setup(n,name,w,h,fill,dir='V',g=0,p=0,rad=0,edge=null,align='MIN'){
+n.name=name;n.layoutMode=dir==='V'?'VERTICAL':'HORIZONTAL';n.resize(w||40,h||40);n.clipsContent=false
+n.layoutSizingHorizontal=w?'FIXED':'HUG';n.layoutSizingVertical=h?'FIXED':'HUG'
+n.counterAxisAlignItems=dir==='H'?'CENTER':align;n.primaryAxisAlignItems=dir==='H'?align:'MIN'
+if(g)bind(n,'itemSpacing',g)
+let [x,y]=typeof p==="number"?[p,p]:p;for(const side of ['Left','Right','Top','Bottom']){let v=(side==='Left'||side==='Right')?x:y;if(v) bind(n,'padding'+side,v)}
+return decorate(n,fill,rad,edge)}
+function box(a,name,w,h,fill=null,dir='V',g=0,p=0,rad=0,edge=null,al='MIN'){
+const n=track(figma.createAutoLayout(dir==='V'?'VERTICAL':'HORIZONTAL'));if(a)a.appendChild(n);return setup(n,name,w,h,fill,dir,g,p,rad,edge,al)}
+function row(a,name,w=0,h=0,g=8,p=0,fill=null,rad=0,edge=null,al='MIN'){return box(a,name,w,h,fill,'H',g,p,rad,edge,al)}
+function col(a,name,w=0,h=0,g=8,p=0,fill=null,rad=0,edge=null,al='MIN'){return box(a,name,w,h,fill,'V',g,p,rad,edge,al)}
+function place(n,x,y){let par=n.parent;if(par&&'layoutMode' in par&&par.layoutMode!=='NONE')n.layoutPositioning="ABSOLUTE";n.x=x;n.y=y;return n}
+function space(a){let x=box(a,'Flexible space',1,1);if(a.layoutMode==="HORIZONTAL")x.layoutSizingHorizontal='FILL';else x.layoutSizingVertical='FILL';return x}
+function label(a,s,style="Body",color="text",w=0,align="LEFT"){
+let n=track(figma.createText());a.appendChild(n);n.fontName=fonts[0];n.textStyleId=S[style];n.characters=String(s);n.name=String(s).slice(0,72);n.fills=[paint(color)];n.textAlignHorizontal=align;if(w){n.resize(w,20);n.textAutoResize="HEIGHT"}return n}
+const glyph={play:'e037',pause:'e034',prev:'e045',next:'e044',stop:'e047',check:'e5ca',ok:'e86c',warn:'e002',error:'e000',info:'e88e',record:'e061',home:'e88a',back:'e5c4',arrow:'e5c8',right:'e5cc',down:'e5cf',up:'e5ce',add:'e145',close:'e5cd',cloud:'e2bd',brush:'e3ae',screen:'e30a',video:'e04b',doc:'e873',article:'ef42',photo:'e3f4',book:'e865',note:'e24d',mouse:'e323',playbook:'e039',magic:'e65f',star:'e838',edit:'e3c9',eye:'e8f4',eyeOff:'e8f5',secure:'e32a',lock:'e897',user:'e7fd',users:'e7ef',settings:'e8b8',grid:'e5c3',list:'e8ef',undo:'e166',redo:'e15a',expand:'e5d0',zoom:'e8ff',download:'f090',folder:'e2c7',open:'e2c8',copy:'e14d',search:'e8b6',filter:'e152',time:'e8b5',calendar:'e935',dots:'e5d3',screenShare:'e0e2',mic:'e029',voice:'e050',screenRec:'e333',link:'e157',swap:'e8d4',device:'e1e0',branch:'e97a',target:'e3b4',trash:'e872',auto:'e8b6',send:'e163',unfold:'e5d7',cut:'e14e',refresh:'e5d5',minus:'e15b',plus:'e145',pin:'e55f',key:'e312',chart:'e6e1',save:'e161',server:'e1db',history:'e889',apps:'e5c3',menu:'e5d2',logout:'e879',chat:'e0b7',clear:'e14c',code:'e86f',help:'e887',step:'e5cc',tune:'e429',fit:'e5d0',text:'e262',square:'e835',tick:'e834',replay:'e042',shield:'e9e0',language:'e894',crop:'e3be',printer:'e8ad',flag:'e153',mail:'e0be',keyboard:'e312'}
+function icon(a,name,color="muted",size=20){if(!glyph[name])throw Error("Missing glyph "+name);let n=track(figma.createText());a.appendChild(n);n.fontName=fonts[4];n.fontSize=size;n.lineHeight={unit:'PIXELS',value:size};n.characters=String.fromCharCode(parseInt(glyph[name],16));n.name="Symbol / "+name;n.fills=[paint(color)];return n}
+function square(a,k,size=36,fg="blue",bg="selection",rad=8){let r=row(a,k,size,size,0,0,bg,rad,null,"CENTER");icon(r,k,fg,Math.round(size*.56));return r}
+function line(a,w=0){let q=box(a,'Divider',w||1,1,'line');if(!w)q.layoutSizingHorizontal="FILL";return q}
+function shadow(n){n.effects=[{type:"DROP_SHADOW",offset:{x:0,y:5},radius:20,spread:-3,color:{r:0.025,g:0.064,b:0.14,a:.14},visible:true,blendMode:"NORMAL"}];return n}
+function chip(a,s,fg='ok',bg='mint',ic=null){let b=row(a,s,0,24,5,[8,0],bg,6);if(ic)icon(b,ic,fg,15);label(b,s,'Label',fg);return b}
+function pair(a,top,bottom,w=0,large=false,c='text',sub='muted'){let b=col(a,'Details',w,0,4);label(b,top,large?'Subhead':'Action',c,w);if(bottom)label(b,bottom,large?'Body':'Caption',sub,w);return b}
+
+family("Command",["Primary","Secondary","Quiet","Danger","Disabled","Focused"],148,36,3,bx,by,(n,q,txt)=>{
+let bg={Primary:'blue',Secondary:'surface',Quiet:null,Danger:'rec',Disabled:'inset',Focused:'surface'}[q],fg=q==='Primary'?'onBlue':q==='Danger'?'white':q==='Disabled'?'muted':'text';
+setup(n,'Command',0,36,bg,'H',6,[16,0],6,q==='Secondary'?'edge':q==='Focused'?'blue':null,'CENTER')
+if(q==='Focused')n.strokeWeight=2;txt(q==='Danger'?'Delete':q==='Secondary'?'Cancel':q==='Quiet'?'Back':'Continue','Title',n,'Action',fg)})
+family("Input",["Rest","Focus","Error"],292,40,3,bx+580,by,(n,q,txt)=>{setup(n,'Field',292,40,'surface','H',0,[12,0],6,q==='Rest'?'edge':q==='Focus'?'blue':'danger');txt('Project name','Title',n,'Body')})
+family("Badge",["Reviewed","Pending","Failed","Offline"],140,26,4,bx+1580,by,(n,q,txt)=>{
+let [fg,bg,ic]={Reviewed:['ok','mint','ok'],Pending:['warning','butter','warn'],Failed:['danger','rose','error'],Offline:['muted','base','device']}[q];setup(n,'Badge',0,26,bg,'H',5,[8,0],6);icon(n,ic,fg,16);txt(q,'Title',n,'Label',fg)})
+family("Step",["Default","Selected","Flagged"],224,68,3,bx,by+340,(n,q,txt)=>{
+setup(n,'Step',224,68,q==='Selected'?'selection':null,'H',10,[10,0],8,q==='Selected'?'blue':null)
+let r=row(n,'Index',30,30,0,0,q==='Selected'?'blue':'inset',6,null,'CENTER');txt("04","Number",r,"Label",q==='Selected'?'onBlue':'muted')
+let group=col(n,'Step content',136,0,3);txt('Save the record','Title',group,'Action');txt('Click  ·  4 sec','Detail',group,'Caption','muted');if(q==='Flagged')icon(n,'warn','warning',18);else if(q==='Selected')icon(n,'right','blue',18)
+})
+family("Target",["Rest","Selected","Warning"],40,40,3,bx+810,by+340,(n,q,txt)=>{setup(n,'Target',36,36,q==='Warning'?'butter':'purple','H',0,0,20,q==='Selected'?'blue':'white','CENTER');n.strokeWeight=2;txt('4','Title',n,'Subhead',q==='Warning'?'warning':'onPurple');shadow(n)})
+family("Callout",["Rest","Selected"],258,84,2,bx+1090,by+340,(n,q,txt)=>{setup(n,'Callout',258,84,'raised','V',5,[16,12],8,q==='Rest'?'line':'purple');txt('STEP 4 OF 6','Title',n,'Label','purple');txt('Select Save to create the item.','Body',n,'Body','text',226);shadow(n)})
+family("Switch",["Off","On"],42,24,2,bx+1760,by+340,(n,q)=>{setup(n,'Switch',42,24,q==='On'?'blue':'inset','H',0,[4,0],12,q==='Off'?'edge':null,q==='Off'?'MIN':'MAX');box(n,'Thumb',16,16,q==='On'?'onBlue':'muted','H',0,0,8)})
+family("Marker",["Played","Current","Upcoming"],100,28,3,bx+2020,by+340,(n,q,txt)=>{setup(n,'Timeline clip',100,28,q==='Current'?'blue':q==='Played'?'selection':'canvas','H',4,[8,0],4,null,'CENTER');txt('04','Title',n,'Label',q==='Current'?'onBlue':q==='Played'?'blue':'muted')})
+family("Nav",["Rest","Active"],192,40,2,bx+2220,by,(n,q,txt)=>{setup(n,'Nav',192,40,q==='Active'?'selection':null,'H',0,[16,0],6);txt('My projects','Title',n,q==='Active'?'Action':'Body',q==='Active'?'blue':'text')})
+family('Recorder',['Recording','Paused'],440,56,2,bx,by+640,(n,q,txt)=>{setup(n,'Recorder',440,56,'raised','H',12,[16,0],12,'line');icon(n,q==='Paused'?'pause':'record',q==='Paused'?'warning':'danger');txt(q);txt('00:18','Time',n,'Body','muted');space(n);icon(n,q==='Paused'?'play':'pause','text');label(n,q==='Paused'?'Resume':'Pause','Action');let stop=row(n,'Stop',82,34,4,0,'rec',6,null,'CENTER');icon(stop,'stop','white');label(stop,'Stop','Action','white');shadow(n)})
+
+function navigate(n,key,trigger={type:'ON_CLICK'}){if(key){const dst=F[key]?key:(O&&F['B'+key]?'B':'A')+key;if(!F[dst])throw Error('No route '+dst);if(F[dst]!==curr.id)links.push({n,dst,trigger})}return n}
+function btn(a,s,key,variant='Primary'){let n=inst(a,'Command',variant,{Title:s});n.name=s;return navigate(n,key)}
+function tool(a,ic,t,k,active=false){let b=row(a,t||ic,0,34,7,[9,0],active?'selection':null,6);icon(b,ic,active?'blue':ic==='record'?'danger':'muted',19);if(t)label(b,t,'Body',active?'blue':'text');return navigate(b,k)}
+function shortcut(a,ic,k,fg="muted",size=32){return navigate(square(a,ic,size,fg,null,6),k)}
+function badge(a,s,state='Reviewed'){return inst(a,'Badge',state,{Title:s})}
+function field(a,s,v,stat='Rest',w=292,key=null){const n=col(a,s,w,0,6);label(n,s,'Action');const input=inst(n,'Input',stat,{Title:v});input.resize(w,40);return navigate(n,key)}
+function flag(a,k,v,ic="ok",fg="ok",bg="mint",w=302,dst=null){
+let b=row(a,k,w,0,12,12,bg,8);icon(b,ic,fg,20);pair(b,k,v,w-56,false,fg,'text');return navigate(b,dst)}
+function onoff(a,s,on,key,w=300){let r=row(a,s,w,36);label(r,s,'Body');space(r);inst(r,'Switch',on?'On':'Off');return navigate(r,key)}
+function item(a,ic,t,sub,key=null,w=460,active=false){const r=row(a,t,w,0,12,12,active?'selection':'surface',8,active?'blue':'line');square(r,ic,36,active?'onBlue':'blue',active?'blue':'selection');pair(r,t,sub,w-114);space(r);if(key)icon(r,active?'ok':'right',active?'blue':'muted');return navigate(r,key)}
+function titles(a,tag,title,desc='',w=620){let b=col(a,title,w,0,8);if(tag)label(b,tag,'Label','blue');label(b,title,'Title','text',w);if(desc)label(b,desc,'Body','muted',w);return b}
+function state(id){now=id.slice(1);O=id[0]==='B';D=now==='alternate'?!O:O}
+const story=()=>O?{project:'Reserve a meeting room',app:'Room planner',appTitle:'Workplace',area:'Rooms',entity:'Room reservation',thing:'Cedar 04',type:'Room',field:'Room name',control:'Reserve',event:'evt-0031',action:'Reserve the room',title:'Confirm booking',result:'Reservation confirmed',prompt:'Select Reserve to book Cedar 04.',draft:'Click the button.',help:'Make this clearer for new staff.',aud:'Office staff',desc:'Book a quiet room for a team meeting.',steps:['Open the planner','Choose a date','Select a room','Reserve the room','Check the booking','Finish'],fields:[['Room','Cedar 04'],['Capacity','6 seats'],['Date','Thursday, 18 June'],['Time','10:00 – 10:30'],['Layout','Boardroom'],['Reference','DEMO-82']]}:{project:'Create a configuration item',app:'Training workspace',appTitle:'IT Services',area:'Configuration',entity:'New configuration item',thing:'TRAIN-01',type:'Server',field:'Name',control:'Save',event:'evt-0042',action:'Save the record',title:'Save the server',result:'Configuration item created',prompt:'Select Save to create TRAIN-01.',draft:'Click the button.',help:'Explain what Save does here.',aud:'IT administrators',desc:'Add a training server and verify the result.',steps:['Open configuration','Choose a class','Enter a name','Save the record','Verify the item','Finish'],fields:[['Name','TRAIN-01'],['Class','Server'],['Environment','Training'],['Status','Installed'],['Location','Lab 04'],['Reference','DEMO-42']]}
+function brand(a,small=false,white=false){
+let r=row(a,'SnapStep',0,0,9);square(r,'playbook',small?28:38,white?'navy':'white',white?'sky':'link',8);label(r,"SnapStep",small?"Subhead":"Heading",white?'white':'text');return r}
+function top(a,context=null,mode='home'){
+let w=a.width,b=row(a,'Title bar',w,52,12,[16,0],'base');navigate(brand(b,true),'map')
+if(context){label(b,'/','Body','muted');navigate(label(b,context,'Action'),'library')}
+space(b);if(w>1060&&mode==='edit'){icon(b,"ok","ok",16);label(b,"Saved locally","Caption","muted");tool(b,'code','MCP','mcp')}
+shortcut(b,'settings','settings');shortcut(b,'user','account','blue')
+let c=row(b,'Window controls',0,32,22,[12,0]);icon(c,'minus','text',16);icon(c,'square','text',15);navigate(icon(c,'close','text',16),'library')
+return b}
+function frameIntro(a,title,sub=null,back='library',next=null,caption='Continue'){
+top(a,story().project);let head=row(a,'Page title',a.width,104,16,[40,0],'surface');shortcut(head,"back",back,'text',36);let titlecol=col(head,'Heading',0,0,4);label(titlecol,title,'Title');if(sub)label(titlecol,sub,'Body','muted');space(head);if(next)btn(head,caption,next);line(a)}
+function bottom(a,back,cta,dst,other='Back',variant='Primary',w=0){
+const bar=row(a,'Actions',w||a.width,44,8);if(back)btn(bar,other,back,'Secondary');space(bar);if(cta)btn(bar,cta,dst,variant);return bar}
+function startFrame(a){setup(a,a.name,a.width,a.height,'base');a.clipsContent=true;curr=a}
+
+
+function improved(){return O?'Reserve Cedar 04, then check the time.':'Select Save, then check for TRAIN-01.'}
+function scene(a,w,show='plain',step=4){
+const s=story(),h=Math.floor(w*9/16),pad=Math.round(w*.056),inside=w-2*pad,bar=Math.round(h*.119),wide=w>=875,short=w<660
+const n=col(a,'Captured window • synthetic',w,h,0,0,'pale',6,'ghost');n.clipsContent=true
+const t=row(n,'Training app',w,bar,short?12:18,[Math.round(pad*.55),0],O?'sea':'navy')
+icon(t,O?'calendar':'apps','white',20);label(t,s.appTitle,wide?'Subhead':'Action','white');label(t,'│','Caption','ghost')
+for(let x of O?['Schedule','Rooms','Bookings']:['Home','Configuration','Inventory'])label(t,x,short?'Small':x===s.area?'Label':'Caption',x===s.area?'white':'ghost')
+space(t);icon(t,'search','white',18);icon(t,'help','white',18);square(t,'user',24,'ink','white',12)
+const hd=row(n,'Breadcrumb',w,Math.round(h*.105),6,[pad,0]);label(hd,s.area,short?'Small':'Caption','shadowText');icon(hd,'right','shadowText',14);label(hd,s.entity,short?'Small':'Label','ink')
+const card=col(n,'Record details',inside,h-bar-hd.height-Math.round(h*.065),0,0,'white',8,'ghost');n.counterAxisAlignItems='CENTER'
+let title=row(card,'Record heading',inside,Math.round(h*.125),10,[20,0]);square(title,O?'calendar':'server',short?24:30,O?'sea':'link',O?'green':'pale',6);label(title,s.entity,short?'Action':wide?'Heading':'Subhead','ink');space(title);chip(title,'Training',O?'sea':'shadowText',O?'green':'pale')
+let border=box(card,'Rule',inside,1,'ghost')
+const footer=Math.round(h*.138),mainH=card.height-title.height-1-footer
+let fields=row(card,'Two column form',inside,mainH,20,[20,0])
+for(let j=0;j<2;j++){
+const width=(inside-60)/2,b=col(fields,'Form column',width,0,Math.floor(mainH*.055))
+for(let i=0;i<3;i++){
+const ix=i*2+j;let [key,value]=s.fields[ix],f=col(b,key,width,0,3);label(f,key,short?'Small':'Label','shadowText');const r=row(f,'Value',width,Math.floor((mainH*.85)/3)-19,6,[10,0],"white",4,'ghost')
+if(ix===5&&['mask','privacy','protected','redacted','purge','review','confirmed','play','preview','practice','hint','sim','rules','media','narrate','captions'].includes(show)){
+const mask=box(r,'Irreversible output mask',width-38,14,'ink','H',0,0,4);if(show==='mask'){mask.strokes=[paint('violet')];mask.strokeWeight=2}
+}else label(r,ix===0&&step<3?'Enter a value':value,short?'Small':wide?'Body':'Caption','ink')
+if([1,2,3,4].includes(ix)){space(r);icon(r,'down','shadowText',16)}
+}}
+let foot=row(card,'Form actions',inside,footer,12,[20,0],'pale');space(foot);label(foot,'Cancel','Label','shadowText');let commit=row(foot,s.control,wide?124:92,wide?40:32,0,0,O?'sea':'link',6,null,'CENTER');label(commit,s.control,wide?'Action':'Label','white')
+const cx=w-pad-20-commit.width/2,cy=bar+hd.height+card.height-footer/2
+if(step===5||show==='confirmed'){let r=shadow(row(n,'Confirmation',0,46,8,[16,0],'green',8));icon(r,'ok','sea',20);label(r,s.result,'Action','sea');place(r,w/2-r.width/2,bar+16)}
+else if(['edit','annotation','repick','text','target','screen','timing','edited','focus','guided','hint','preview','assistant','proposal','applied','undo','reject','organize','merge','merged','alternate','wide','compact','small','review','sim','practice','play','media','rules','narrate','captions'].includes(show)){
+let practice=['hint','practice'].includes(show),target=practice?'typing':show==='preview'||show==='play'?'playing':'target'
+if(show!=='practice'){
+const tag=inst(n,'Target',show==='repick'?'Warning':show==='target'||show==='hint'?'Selected':'Rest',{Title:show==='merged'?'3':'4'})
+place(tag,cx+commit.width/2-7,cy-20);navigate(tag,target)
+let useDraft=['assistant','proposal','reject'].includes(show)
+let bubble=inst(n,'Callout',show==='text'?'Selected':'Rest',{Title:show==='hint'?'HINT   /   STEP 4':show==='merged'?'STEP 3 OF 5':'STEP 4 OF 6',Body:show==='hint'?'Look in the lower right corner.':show==='applied'||show==='edited'?improved():s.prompt})
+place(bubble,Math.max(8,cx-commit.width/2-354),cy-64);navigate(bubble,practice?'typing':show==='preview'||show==='play'?'playing':'text')
+}
+navigate(commit,['annotation','repick'].includes(show)?'edited':target)
+if(show==='annotation'||show==='repick'||show==='hint'){const halo=box(n,'Target boundary',commit.width+10,commit.height+10,null,'H',0,0,8,'violet');halo.strokeWeight=3;place(halo,cx-commit.width/2-5,cy-commit.height/2-5);halo.passThrough=true}
+}
+return n
+}
+function thumbnail(a,w){const n=col(a,'Window thumbnail',w,Math.floor(w*.56),0,0,'pale',4,'ghost');box(n,'App bar',w,Math.ceil(w*.075),O?'sea':'navy');let b=col(n,'Content',w,0,Math.max(2,w*.026),w*.055);box(b,'Heading',w*.37,w*.035,'shadowText');for(let i=0;i<2;i++){let r=row(b,'Controls',0,0,w*.04);for(let j=0;j<2;j++)box(r,'Field',w*.39,w*.075,'white','H',0,0,2,'ghost')}let foot=row(b,'Actions',w*.82,0,0);space(foot);box(foot,'Save',w*.18,w*.063,O?'sea':'link','H',0,0,2);return n}
+
+
+function reference(body,k){
+let intro={
+foundation:['01   /   FOUNDATIONS','Windows at the center','Follow the system theme. Use blue for action, purple for the tutorial target and a labeled status for each decision.'],
+kit:['01   /   COMPONENTS','Interface components','Choose a theme and state on each instance. Labels and values are editable. The source sets sit above the file cover.'],
+keys:['01   /   ACCESS','Keyboard and accessibility','Keep focus on the selected object when changing studios. Show focus in both themes and honor Windows contrast settings.'],
+commands:['20   /   INTEGRATION','MCP command coverage','Each action runs through the same authorization and project revision checks as its desktop equivalent.'],
+safety:['20   /   APPROVALS','Decisions that stay with the author','A scoped client may request these actions. Only the desktop author can grant them.'],
+gates:['20   /   DELIVERY','Release gates','Design review comes first. The future screens are interactive specifications for separate releases.']
+}[k]
+titles(body,...intro,1220)
+if(k==='foundation'||k==='kit'){
+let r=row(body,'Themes',1312,560,24)
+for(let dark of [false,true]){
+D=dark
+let p=col(r,dark?'Dark':'Light',644,556,16,24,'surface',12,'line')
+label(p,dark?'Dark':'Light','Heading')
+if(k==='foundation'){
+for(let keys of [['base','surface','text','muted','line'],['blue','purple','ok','warning','danger']]){
+let b=row(p,'Swatches',596,0,12);for(let key of keys){let m=col(b,key,108,0,5);box(m,'Swatch',108,54,key,'V',0,0,8,'line');label(m,key[0].toUpperCase()+key.slice(1),'Action');label(m,'#'+pal[key][dark?1:0],'Caption','muted')}}
+line(p);label(p,'Segoe UI Variable','Title');label(p,'Inter is the prototype fallback','Caption','muted');label(p,'Section heading    20 / 28','Heading');label(p,'Body copy    14 / 20','Body');label(p,'Caption    12 / 16','Caption','muted');label(p,'4 px grid    ·    4, 6 and 8 px control radii','Label','blue')
+}else{
+let a=row(p,'Commands',596,40,10);for(let v of ['Primary','Secondary','Focused','Disabled','Danger'])btn(a,v,null,v)
+let b=row(p,'State',596,36,8);badge(b,'Approved');badge(b,'Review','Pending');badge(b,'Blocked','Failed');badge(b,'Offline','Offline');inst(b,'Switch','On');inst(b,'Switch','Off')
+let x=row(p,'Fields',596,40,12);inst(x,'Input','Focus');inst(x,'Input','Error')
+let y=row(p,'Canvas',596,92,16);inst(y,'Step','Selected');inst(y,'Target','Rest');inst(y,'Callout','Rest')
+let m=row(p,'Markers',596,34,6);for(let v of ['Played','Current','Upcoming'])inst(m,'Marker',v)
+inst(p,'Recorder',dark?'Paused':'Recording');let q=row(p,'Navigation',596,44);inst(q,'Nav','Active');inst(q,'Nav','Rest',{Title:'Archive'})
+}
+}
+D=false
+}else{
+const rows={
+keys:[['Tab and Shift + Tab','Move between command bar, steps, canvas, properties and timeline.','edit'],['Left and Right','Move to the neighboring step outside text fields.','edit'],['Space','Play or pause when focus is outside an editor.','preview'],['Esc','Exit preview, close the top sheet or clear the selected object.','focus'],['Ctrl + Z  /  Ctrl + Shift + Z','Undo and redo routine edits. Purge stays irreversible.','undo'],['F10','Pause the recorder. Resume after confirming the same target.','pause'],['Compact layout','Collapse side panes, retain step context and expose keyboard alternatives to drag.','compact'],['Accessible status','Announce the step number, label, warnings and selected state. Never depend on hue.','access']],
+commands:[['Projects and capture','Create, open and save local projects. Request a single window. Pause, resume and stop.','pick'],['Source evidence','Read permitted events, control metadata, cropped images and uncertainty.','target'],['Steps and canvas','Edit, reorder, merge, split and annotate. Require a matching revision.','organize'],['AI and privacy','Prepare evidence, propose changes, compare versions and request a purge.','proposal'],['Review and export','List blockers and request approval. Export only the authorized revision.','review'],['Simulation and media','Set expectations, hints, voice and timing. Inspect or cancel rendering jobs.','rules'],['Client administration','Report capabilities, permissions, health and history. No self-authorization.','grant'],['Transport','Local supervised session first. Remote clients require a separate deployment review.','remote']],
+safety:[['01    Recording','A human selects the window and starts the recording. Pause on an uncertain boundary.','ready'],['02    External sharing','Show the recipient, selected text and allowed images. Renew consent as scope changes.','send'],['03    MCP grant','Limit access by project, client, content class and expiry. Revocation ends the grant.','grant'],['04    AI suggestions','Require evidence references. Reject unsupported claims and allow manual correction.','proposal'],['05    Redaction','Use flattened protected pixels, regenerate dependent assets and recheck output.','protected'],['06    Permanent purge','Confirm on the desktop. Remove originals and cached derivatives. No undo.','purge'],['07    Release','Only the author can approve a revision after checking the visuals and text.','checked'],['08    Subsequent edits','A changed revision loses approval. Existing files outside SnapStep cannot be recalled.','stale']],
+gates:[['Design review','Inspect both stories, theme variants, failure paths, approvals and handoff.','flow'],['Phase 0    Feasibility','Check 100% and 150% scaling, ≤10 px alignment and zero excluded capture.','ready'],['Phase 1    Capture','Save and reopen 20 scripted actions with a complete record of unsupported events.','saved'],['Phase 2    Authoring','Produce both HTML outputs offline from one approved revision. Verify MCP parity.','export'],['Phase 3    Training','Test interactive hints, synthetic values and printable documents.','sim'],['Phase 4    Multimedia','Check voice timing, subtitles, cursor alignment and render quality.','media'],['Phase 5    Deployment','Verify signing, policy, browser enrichment and remote client boundaries.','deploy'],['Recovery','Restore interrupted projects and surface dropped evidence before sign-off.','recover']]
+}[k];let t=col(body,'Requirements',1312,0,0,8,'surface',12,'line')
+for(let [tag,info,d] of rows){let r=row(t,tag,1296,65,20,[20,0]);label(r,tag,'Action','text',270);label(r,info,'Body','muted',852);space(r);icon(r,'arrow','blue',20);navigate(r,d);if(d!==rows[rows.length-1][2])line(t)}
+}
+}
+
+
+function miniature(a,w=530){
+const backdrop=box(a,'Tutorial miniature',w,242,O?'green':'selection','V',0,0,10);backdrop.clipsContent=true
+const bar=shadow(col(backdrop,'Editor window',w-82,230,0,0,'surface',8,'line'));place(bar,41,24);bar.clipsContent=true
+let h=row(bar,'Title',bar.width,30,6,[10,0],'base');square(h,'playbook',16,'white','link',4);label(h,'SnapStep','Micro');space(h);icon(h,'minus','muted',12);icon(h,'square','muted',10);icon(h,'close','muted',12)
+let work=row(bar,'Composition',bar.width,200,0);let nav=col(work,'Steps',88,200,5,10,'surface');label(nav,'Steps','Label')
+for(let i=0;i<5;i++){let b=row(nav,'Step '+(i+1),68,24,6,4,i===3?'selection':null,4);box(b,'Thumb',17,13,i===3?'blue':'canvas','V',0,0,2);box(b,'Title line',i%2?28:35,3,i===3?'blue':'edge')}
+let img=col(work,'Viewer',bar.width-88,200,0,[16,26],'canvas');img.counterAxisAlignItems='CENTER';thumbnail(img,Math.min(img.width-32,252))
+let note=shadow(row(bar,'Instruction',0,38,8,[12,0],'surface',6));square(note,O?'calendar':'server',22,O?'sea':'link',O?'green':'selection',4);label(note,story().action,'Label');place(note,bar.width-260,147)
+const dot=inst(bar,'Target','Rest',{Title:'4'});place(dot,bar.width-87,159)
+}
+function cover(a,k){
+const groups=[["00","Start here",{"cover":"Choose a walkthrough","map":"Design directory","flow":"Review journey"}],["01","Design language",{"foundation":"Theme and typography","kit":"Component states","keys":"Keyboard and accessibility"}],["02","Projects",{"welcome":"Welcome","library":"Your projects","create":"Project details","archive":"Archive and recovery","remove":"Remove project"}],["03","ChatGPT",{"sign":"Connect ChatGPT","browser":"Waiting for browser consent","account":"Account and usage","limit":"Usage limit","offline":"Work offline"}],["04","Choose scope",{"pick":"Select one window","ready":"Check what is captured","count":"Recording countdown"}],["05","Record",{"live":"Selected window recording","pause":"Paused by author","lost":"Focus lost","blocked":"Protected window","snap":"Supplemental keyframe","stop":"Stop and save"}],["06","Prepare the draft",{"saved":"Saved on this PC","preflight":"Check before sending","send":"Approve data transfer","generate":"Generating draft","fallback":"Local draft","gap":"Capture gap"}],["07","Guided Studio",{"edit":"Guided Studio","organize":"Organize steps","merge":"Merge selection","merged":"Updated timeline","focus":"Focus on canvas","edited":"Corrected step"}],["08","Assistant Studio",{"assistant":"Ask about this step","proposal":"Review suggestion","applied":"Accepted changes","undo":"Command and undo","reject":"Suggestion dismissed"}],["09","Canvas inspectors",{"target":"Target and evidence","repick":"Pick a new target","text":"Edit instruction","screen":"Screenshot properties","annotation":"Edit annotation","timing":"Timing and narration"}],["10","Privacy",{"privacy":"Review findings","mask":"Position a solid mask","protected":"Protected output","purge":"Permanently purge source","purged":"Source removed"}],["11","Sign-off",{"issues":"Checks need attention","review":"Review images and text","checked":"Revision checks complete","approved":"Approved revision","stale":"Review invalidated"}],["12","Playback and output",{"preview":"Walkthrough preview","playing":"Playing next step","export":"Choose HTML outputs","article":"Knowledge article","render":"Writing offline files","done":"Files saved","failed":"Export interrupted"}],["13","Guided simulation",{"sim":"Set up guided practice","rules":"Interaction and branching","practice":"Try a hotspot","hint":"Hint and retry","typing":"Practice a sample value","complete":"Practice summary"}],["14","Documents",{"document":"Printable guide","layout":"Template and page breaks","print":"Word and PDF outputs"}],["15","Multimedia",{"media":"Video timeline","narrate":"Voice and pronunciation","captions":"Captions and zoom","movie":"Render video","movieDone":"Video and captions saved"}],["16","MCP control",{"mcp":"Local MCP server","pair":"Pair assistant","grant":"Project permissions","session":"Active session","approval":"Recording request","activity":"Activity history","revoke":"Revoke access","revoked":"Access ended"}],["17","Preferences and policy",{"settings":"Preferences","policy":"Organization policy","storage":"Storage and retention","access":"Accessibility","extension":"Browser adapter","remote":"Remote client","deploy":"Managed deployment"}],["18","Recovery",{"disk":"Insufficient disk space","recover":"Interrupted project","auth":"Authorization expired","broken":"Damaged project","diagnostic":"Diagnostics"}],["19","Window sizes",{"compact":"Compact laptop","small":"Narrow window","wide":"Large desktop","alternate":"Alternate color theme"}],["20","Engineering handoff",{"commands":"Command coverage","safety":"Approval boundaries","gates":"Release gates"}]]
+if(k==='cover'){
+decorate(a,'navy')
+const hd=row(a,'Masthead',1440,106,16,[80,0]);brand(hd,false,true);label(hd,'2.0','Action','sky');space(hd);label(hd,'WINDOWS STUDIO     /     DESIGN REVIEW','Label','ghost');navigate(square(hd,'grid',38,'navy','sky',8),'map')
+const intro=col(a,'Start',1440,154,10,[80,0]);label(intro,'Choose a walkthrough','Display','white');label(intro,'Follow one demonstration from recording to a finished tutorial. Both projects use fictional data.','Subhead','ghost')
+const main=row(a,'Starting points',1440,466,32,[80,0])
+for (let o of [false,true]){D=O=o;const s=story(),card=col(main,s.project,624,454,18,24,'surface',16)
+miniature(card,576);let tag=row(card,'Scenario',576,22,8);label(tag,O?'02     /     OFFICE TRAINING':'01     /     IT TRAINING','Label',O?'purple':'blue');space(tag);label(tag,O?'Dark theme':'Light theme','Caption','muted')
+label(card,s.project,'Title');let launch=row(card,'Start or skip',576,42,10);btn(launch,'Start walkthrough','welcome');btn(launch,'Open Studio','edit','Secondary');space(launch);tool(launch,'code','MCP','mcp')}
+O=D=false;space(a)
+const nav=row(a,'Review links',1440,108,14,[80,0]);for(let [ic,s,key] of [['grid','Design directory','map'],['branch','Workflows','flow'],['tune','Design language','foundation'],['code','Command coverage','commands'],['flag','Release gates','gates']]){let r=row(nav,s,0,48,8,[12,0]);icon(r,ic,'sky',20);label(r,s,'Action','white');navigate(r,key)}space(nav);label(nav,'INTERACTIVE PROTOTYPE','Label','sky')
+}else{
+const head=row(a,'Review header',1440,96,18,[64,0],'navy');navigate(brand(head,false,true),'cover');label(head,'/    DESIGN REVIEW','Label','sky');space(head);for(const [title,d] of [['Start','cover'],['Directory','map'],['Workflows','flow'],['Components','kit']]){let b=row(head,title,0,42,4,[10,0]);label(b,title,'Action',d===k?'sky':'white');navigate(b,d)}
+const pageBody=col(a,'Page',1440,804,24,[64,32],'inset')
+if(k==='map'){
+titles(pageBody,'00    /    NAVIGATION','Design directory','Select a section. The two columns in each module open the IT and office scenarios.',1080)
+let grid=row(pageBody,'Directory',1312,0,24)
+for(let j=0;j<3;j++){let lane=col(grid,'Group '+j,420,0,10);for(const [g,name,details] of groups.slice(j*7,j*7+7)){
+const id=Object.keys(details)[0],r=row(lane,name,420,73,12,[16,0],'surface',8,'line');label(r,g,'Label','blue');label(r,name,'Action');space(r);if(F['B'+id]){btn(r,'IT','A'+id,'Secondary');btn(r,'Office','B'+id,'Secondary')}else shortcut(r,'arrow','A'+id,'blue',36)
+}}
+}else if(k==='flow'){
+titles(pageBody,'00    /    WALKTHROUGH','One demonstration, two ways to edit','Choose any stage to inspect its actions. Recording, transmission and final release require a person at the desktop.',1240)
+for(let o of [false,true]){
+O=o;const s=story(),lane=col(pageBody,s.project,1312,216,22,24,'surface',12,'line');let h=row(lane,'Story',1264,38,12);square(h,O?'calendar':'server',36,O?'sea':'link',O?'green':'selection');label(h,s.project,'Heading');space(h);btn(h,'Start','welcome')
+let r=row(lane,'Stages',1264,0,12);for(const [t,ic,key] of [['Scope','screen','pick'],['Capture','record','live'],['Privacy','shield','preflight'],['Draft','magic','send'],['Edit','edit','edit'],['Assistant','chat','assistant'],['Review','ok','review'],['Export','download','export']]){
+let q=col(r,t,147,98,8,16,O?'green':'selection',8,null,'CENTER');icon(q,ic,O?'sea':'link',28);label(q,t,'Action','ink');navigate(q,key)}
+}
+O=false;let b=row(pageBody,'Inspect alternate pathways',1312,52,12);label(b,'Alternate paths','Subhead');for(let [name,key] of [['Pause on focus loss','lost'],['Offline draft','fallback'],['Revoke MCP access','revoke'],['Project recovery','recover'],['Stale approval','stale']])btn(b,name,key,'Secondary')
+}else reference(pageBody,k)
+}}
+
+
+function home(a,k){
+const s=story()
+if(k==='welcome'){
+let body=row(a,'Welcome',1440,900,0)
+let left=col(body,'First run',652,900,22,[76,64],'surface');navigate(brand(left),'cover');space(left);label(left,'WELCOME TO SNAPSTEP','Label','blue');label(left,'Show it once.\nTeach it step by step.','Hero','text',510)
+label(left,'Record one window, edit the steps and create a tutorial that opens on its own. You decide what leaves this PC.','Body','muted',432)
+let r=row(left,'Choose how to start',500,56,10);btn(r,'Continue with ChatGPT','sign');btn(r,'Work offline','offline','Secondary')
+navigate(label(left,'Open an existing project','Action','blue'),'library');space(left);label(left,'SnapStep 2.0    /    Windows Studio','Caption','muted')
+let right=col(body,'Example project',788,900,24,[72,80],'navy',0,null,'CENTER');space(right);let board=shadow(col(right,'Project',640,0,22,32,'surface',16));miniature(board,576);label(board,s.project,'Title');label(board,s.desc,'Body','muted',550);let bar=row(board,'Example',576,40);chip(bar,'Synthetic example','purple','lavender','shield');space(bar);btn(bar,'Explore example','edit','Secondary');label(right,'Your recording stays on this device until you approve sharing.','Body','ghost');space(right);return
+}
+if(k==='create'){
+frameIntro(a,'Create a tutorial','Start with a project on this PC.','library')
+let b=row(a,'Project setup',1440,743,48,[104,0],'base'),form=col(b,'Details',620,618,20,32,'surface',12,'line')
+label(form,'Project details','Heading');field(form,'Title',s.project,'Focus',556);field(form,'Intended audience',s.aud,'Rest',556);field(form,'Learning objective',s.desc,'Rest',556)
+onoff(form,'Synthetic training project',true,'policy',556);flag(form,'Local storage','Project assets stay in your private local project folder. Exports are saved separately.','folder','blue','selection',556,'storage')
+space(form);bottom(form,'library','Choose a window','pick','Cancel','Primary',556)
+let l=col(b,'Guide',560,0,18);label(l,'What happens next','Heading')
+for(const [ic,t,v] of [['screen','Choose a window','Check the capture boundary before recording.'],['record','Demonstrate the task','Pause at any time. Stop to save your work locally.'],['edit','Refine your steps','Edit on your own or review an AI-assisted draft.'],['download','Share your tutorial','Approve your images and text, then export.']]){let r=row(l,t,540,66,16);square(r,ic,42);pair(r,t,v,455,true)}return}
+top(a);let b=row(a,'Library',1440,848,0);rail(b,k);let g=col(b,'Projects',1192,848,24,[48,36],'inset')
+let head=row(g,'Project actions',1096,48);label(head,k==='archive'?'Archived projects':'My projects','Title');space(head);tool(head,'open','Open local project','recover');btn(head,'New project','create')
+let filter=row(g,'Search and sort',1096,44,12);let sr=row(filter,'Search',390,40,8,[12,0],'surface',6,'edge');icon(sr,'search');label(sr,'Find a project','Body','muted');space(filter);tool(filter,'filter','Last edited','archive');shortcut(filter,'grid','library')
+if(k==='library'){
+let cards=row(g,'Recent work',1096,284,20)
+for(let [i,t,ic,desc,key] of [[0,s.project,'screen','6 steps    ·    Updated just now','edit'],[1,O?'Change a desk booking':'Confirm an inventory update','doc','9 steps    ·    Yesterday','review'],[2,'New recording','plus','Capture a single window','create']]){
+let card=col(cards,t,352,280,16,16,'surface',12,'line');let preview=col(card,'Project cover',320,154,0,[20,13],i===2?'selection':i?'lavender':'canvas',8,null,'CENTER')
+if(i===0)thumbnail(preview,224);else{space(preview);square(preview,ic,56,i===1?'purple':'blue',i?'surface':'surface',12);space(preview)}
+let txt=row(card,t,320,0,8);label(txt,t,'Subhead','text',284);icon(txt,i===2?'arrow':'dots');label(card,desc,'Caption','muted');navigate(card,key)}
+label(g,'Continue working','Heading');item(g,'history','Recovered recording','Review one incomplete event before you continue.','recover',1096);item(g,'code','Connect an assistant','Set permissions for a local MCP client.','mcp',1096)
+}else{item(g,'folder',s.project,'Archived   ·   6 steps   ·   Stored locally','edit',1096);let r=row(g,'Actions',1096,40);btn(r,'Restore project','library');btn(r,'Remove permanently…','remove','Secondary')}
+}
+function rail(a,k){
+const left=col(a,'Navigation',248,848,8,[16,24],'surface')
+for(let [ic,t,d] of [['home','My projects','library'],['folder','Archive','archive'],['magic','ChatGPT','account'],['code','MCP sessions','mcp'],['settings','Preferences','settings']]){let r=row(left,t,216,44,12,[12,0],k===d?'selection':null,6);icon(r,ic,k===d?'blue':'muted',20);label(r,t,k===d?'Action':'Body',k===d?'blue':'text');navigate(r,d)}
+space(left);line(left);tool(left,'grid','Design directory','map');tool(left,'help','Keyboard shortcuts','keys')
+}
+
+
+function dialog(a,k){
+const s=story(),r={
+remove:['trash','Delete this project permanently?','This removes the project, its source evidence and local history. You cannot undo this action. Files already exported are unaffected.',s.project,'6 steps and 9 stored images','Delete permanently','archive','Cancel','archive','Danger'],
+sign:['magic','Connect your ChatGPT plan','Use your ChatGPT account to draft instructions and get help in Studio. Eligible requests use your plan allowance or available credits.','Separate consent for project data','SnapStep asks before sending selected evidence. Sign-in alone sends no screenshots.','Continue with ChatGPT','browser','Work offline','offline'],
+browser:['language','Continue in your browser','Choose your account and workspace, then authorize ChatGPT plan use. Return here when the sign-in finishes.','Waiting for authorization','If you decline, you can still record, edit and export on this PC.','Return after consent','account','Cancel','offline'],
+account:['ok','You’re using your ChatGPT plan','Eligible requests from SnapStep use your ChatGPT plan. Manage your allowance or revoke access in ChatGPT settings.','Personal workspace','Connected   ·   Text and image requests available','Got it','library','Disconnect','offline'],
+limit:['time','Plan limit reached','Your recording and edits are saved. You can continue with a local draft, or check your available usage.','AI generation paused','Nothing will retry in the background.','Manage usage','account','Use local draft','fallback'],
+offline:['device','Work without ChatGPT','You can still record a window, edit steps, check privacy and export a tutorial. A local draft uses observed actions.','Offline authoring','Connect later under Settings to use the assistant.','Continue offline','library','Connect','sign'],
+saved:['ok','Recording saved locally','Your project can be reopened now. Check the captured evidence before creating a draft.',s.project,'6 steps   ·   12 actions   ·   9 images   ·   25 seconds','Review evidence','preflight','Use local draft','fallback'],
+generate:['magic','Preparing your draft','Each proposed action must point to recorded evidence. You can cancel without losing the recording.','Writing instructions','4 of 6 steps   ·   Using ChatGPT plan','Inspect draft','edit','Cancel job','fallback'],
+fallback:['edit','Your local draft is ready','The deterministic draft uses recorded actions and placeholders. Check unclear targets and add any missing explanation.','6 steps prepared','1 control needs a label. You can edit offline.','Open Guided Studio','edit','Try ChatGPT','sign'],
+gap:['warn','One action needs review','The target took too long to respond. A visual state between steps 3 and 4 may be missing.','Incomplete evidence','No result was inferred for this action. Correct it or record it again.','Inspect step','repick','Record again','pick'],
+purged:['shield','Source image removed','Original pixels, cached copies and affected history were removed from the project. Derived content needs another review.','Review required','Existing exports and previously shared copies remain outside the project.','Inspect revision','review','Back to Studio','edit'],
+stale:['history','Review this version again','A step changed after approval. Export is paused until you review the updated text and images.','Revision 8   ·   Unapproved','An earlier export of revision 7 remains unchanged.','Review changes','review','Back to Studio','edit'],
+render:['download','Writing two offline files','Only approved, protected images and text are included. The original recording stays in your project.','Saving the offline replay','Article complete   ·   Replay at 72%','View result','done','Cancel','export'],
+failed:['error','Export could not finish','The destination is no longer available. The approved revision is intact. Choose a writable folder before retrying.','No completed replay','The article is complete. Retry only the missing output.','Choose a folder','export','Back to Studio','edit'],
+disk:['warn','Recording stopped safely','There is not enough space to save another image. Completed actions were preserved. Free space before recording again.','Local project recovered','The last action may be incomplete.','Check saved steps','gap','Storage settings','storage'],
+recover:['history','Recover a recording','SnapStep closed before the recording finished. Reopen the last complete write and inspect any gaps.',s.project,'5 completed steps   ·   1 incomplete action','Recover draft','gap','Keep for later','library'],
+auth:['lock','Connect ChatGPT again','Your authorization expired or was revoked. We stopped the current request and kept the draft on this device.','No automatic resubmission','Review the selected evidence again before you send it.','Continue with ChatGPT','sign','Use local draft','fallback'],
+broken:['error','A project asset is missing','An image could not be verified. Open the remaining steps in recovery mode. The original project will stay unchanged.','Export blocked','Replace or remove the affected step, then repeat the review.','Inspect project','gap','View diagnostics','diagnostic'],
+stop:['stop','Finish this recording?','Stop observation and save completed actions to the local project. Draft generation starts only after your review.',s.app,'Single window   ·   00:25   ·   12 actions','Stop and save','saved','Resume','live'],
+blocked:['lock','This window cannot be recorded','Windows has blocked visual capture for the selected window. No other screen has been substituted.','Recording paused','Choose another permitted window or stop and keep completed steps.','Choose a window','pick','Stop and save','saved'],
+revoke:['lock','End this MCP session?','Stop the client from reading or changing this project. Pending requests will be denied. Existing edits remain in the timeline.','Codex   ·   This PC','A new connection will require fresh approval.','Revoke access','revoked','Keep session','session','Danger'],
+revoked:['ok','MCP access revoked','The client can no longer inspect this project or run commands. The audit history remains available.','Session ended','No pending approvals   ·   0 connected clients','View activity','activity','Return to Studio','edit'],
+approval:['record','Allow recording to start?','Codex requested a recording. Confirm the window yourself. The session stops collecting if focus changes.',s.app,'One window only   ·   No raw typing   ·   Visible controls','Inspect and confirm','ready','Deny','session']
+}[k]
+if(!r)throw Error(k)
+const [ic,title,desc,status,detail,yes,next,no,back,variant]=r
+top(a,s.project);let body=col(a,'Desktop',1440,848,0,0,'canvas',0,null,'CENTER');space(body)
+let b=shadow(col(body,'Decision',568,0,20,32,'raised',12,'line'))
+let bar=row(b,'Dialog header',504,44);let risk=variant||['warn','error','lock'].includes(ic);square(bar,ic,44,variant?'danger':risk?'warning':ic==='ok'?'ok':'blue',variant?'rose':risk?'butter':ic==='ok'?'mint':'selection',12);space(bar);shortcut(bar,'close',back)
+label(b,title,'Title','text',504);label(b,desc,'Body','muted',504)
+let inf=col(b,'Details',504,0,8,16,'inset',8,'line');label(inf,status,'Action','text',468);label(inf,detail,'Body','muted',468)
+if(['generate','render'].includes(k)){let progress=row(inf,'Progress',468,6,0,0,'line',4);box(progress,'Completed',k==='render'?337:312,6,'blue','H',0,0,4);navigate(inf,'limit')}
+if(k==='account'||k==='generate'){let bar=row(b,'Plan controls',504,28);navigate(label(bar,'Manage usage','Action','blue'),'limit');space(bar);navigate(label(bar,'Connection settings','Caption','blue'),'settings')}
+if(k==='saved')navigate(label(b,'Inspect a capture gap','Action','blue'),'gap')
+line(b);bottom(b,back,yes,next,no,variant||'Primary',504);space(body)
+}
+
+
+function capture(a,k){
+const s=story()
+if(['pick','ready'].includes(k)){
+let at=k==='ready'
+frameIntro(a,at?'Confirm the capture boundary':'Choose one window',at?'Capture starts only when you select Start recording.':'Only the selected window and its eligible actions will be observed.',at?'pick':'create')
+const layout=row(a,'Setup',1440,743,28,[40,0]);const left=col(layout,'Target preview',892,658,20,24,'surface',12,'line')
+let h=row(left,'Target',844,32,12);square(h,O?'calendar':'server',30);label(h,s.app,'Subhead');space(h);chip(h,'Selected window','ok','mint','ok')
+navigate(scene(left,844,'plain',1),'ready')
+let l=row(left,'Target details',844,40);icon(l,'screen');label(l,'1920 × 1080     /     150% scaling','Body','muted');space(l);tool(l,'refresh','Refresh preview','pick')
+let right=col(layout,'Settings',440,658,18,24,'surface',12,'line')
+label(right,at?'Before you begin':'Available windows','Heading')
+if(!at){item(right,O?'calendar':'server',s.app,'Ready for capture','ready',392,true);item(right,'lock','Protected window','Unavailable   ·   See why','blocked',392);item(right,'screen','SnapStep','Always excluded from capture',null,392);line(right)}
+else{for(let [c,v] of [['Only this window',s.app],['Pause when focus changes','Resume manually in the same window.'],['Replace typed values','Unknown fields use placeholders.'],['Keep controls out of view','The recorder is excluded from frames.']]){let b=row(right,c,392,56,12);icon(b,'ok','ok');pair(b,c,v,342)}line(right)}
+flag(right,'No AI during recording','Any transfer to ChatGPT requires a separate review after capture.','shield','blue','selection',392,'policy');space(right);bottom(right,at?'pick':'create',at?'Start recording':'Review scope',at?'count':'ready',at?'Change':'Cancel','Primary',392)
+return}
+decorate(a,'navy');const frame=col(a,'Selected desktop',1440,900,0,0,'navy',0,null,'CENTER');space(frame)
+const win=shadow(scene(frame,1320,'plain'));space(frame)
+if(k==='count'){
+let veil=box(frame,'Countdown backdrop',1440,900,'ink');veil.fills=[paint('ink',.48)];place(veil,0,0)
+let b=shadow(col(frame,'Countdown',460,294,16,32,'raised',16,null,'CENTER'));place(b,490,303);label(b,'Starting in','Subhead');label(b,'3','Display','blue');label(b,s.app+'   ·   One window only','Body','muted');bottom(b,'ready','Start now','live','Cancel','Primary',396)
+return}
+let paused=['pause','lost'].includes(k)
+let toolbar=shadow(row(frame,'Floating capture controls',740,64,12,[16,0],'raised',12,'line'));place(toolbar,350,20)
+icon(toolbar,paused?'pause':'record',paused?'warning':'danger',24);pair(toolbar,paused?'Paused':'Recording',s.app,162);label(toolbar,'00:18','Subhead');space(toolbar);tool(toolbar,'photo','Keyframe','snap');tool(toolbar,paused?'play':'pause',paused?'Resume':'Pause',paused?'live':'pause');btn(toolbar,'Stop','stop','Danger')
+if(k==='live'||k==='snap'){
+let card=shadow(row(frame,'Capture hint',0,52,10,[16,0],'raised',8,'line'));icon(card,k==='snap'?'ok':'shield',k==='snap'?'ok':'blue');label(card,k==='snap'?'Supplemental frame saved':'Only this window is being recorded','Action');navigate(label(card,k==='snap'?'Keep recording':'Show focus loss','Label','blue'),k==='snap'?'live':'lost');place(card,36,818)
+}else{
+let veil=box(frame,'Paused backdrop',1440,806,'ink');veil.fills=[paint('ink',.36)];place(veil,0,94)
+let card=shadow(col(frame,'Recording paused',512,0,20,28,'raised',12,'line'));place(card,464,310);square(card,'pause',44,'warning','butter');label(card,k==='lost'?'The window lost focus':'Recording paused','Heading')
+label(card,k==='lost'?'No other window was captured. Return to '+s.app+' and confirm before resuming.':'Nothing is being recorded. Resume the selected window when you are ready.','Body','muted',456)
+bottom(card,'stop','Resume recording','live','Stop and save','Primary',456)
+}
+}
+
+
+function editor(a,k){
+let s=story(),w=a.width,h=a.height,small=w<1200,mini=w<1350,focus=k==='focus',assistant=['assistant','proposal','applied','undo','reject'].includes(k),privateMode=['privacy','mask','protected','purge'].includes(k),navW=focus?0:mini?56:248,sideW=focus||small?0:352,canvasW=w-navW-sideW,bodyH=h-52-54-78
+top(a,s.project,'edit')
+let actions=row(a,'Command bar',w,54,6,[16,0],'surface');tool(actions,'record','Record','pick');shortcut(actions,'undo','undo');shortcut(actions,'redo','applied');if(!mini)tool(actions,'cut','Organize','organize',k==='organize');tool(actions,'edit',small?'':'Annotate','annotation',k==='annotation');tool(actions,'shield',small?'':'Redact','privacy',privateMode);space(actions)
+let seg=row(actions,'Studio mode',0,40,2,3,'inset',8,'line')
+tool(seg,'list','Guided','edit',!assistant);tool(seg,'magic','Assistant','assistant',assistant)
+space(actions);tool(actions,'play','Preview','preview');if(!small)btn(actions,'Review','issues','Secondary');btn(actions,'Export','issues')
+let main=row(a,'Editing workspace',w,bodyH,0)
+if(navW){
+let left=col(main,'Step navigator',navW,bodyH,8,mini?[8,16]:[12,16],'surface')
+if(!mini){
+let cap=row(left,'Navigator',224,36,6);label(cap,'Steps','Subhead');chip(cap,k==='merged'?'5':'6','muted','base');space(cap);shortcut(cap,'filter','organize');shortcut(cap,'add','create','blue')
+const order=k==='merged'?[0,1,3,4,5]:[0,1,2,3,4,5]
+for(const i of order){
+if(i===0||i===3){let hdr=row(left,'Group',224,28,6,[4,0]);icon(hdr,'down','muted',16);label(hdr,i===0?'Preparation':O?'Booking':'Registration','Label','muted')}
+let st=inst(left,'Step',i===3?'Selected':i===2&&k==='edit'?'Flagged':'Default',{Title:k==='merged'&&i===1?'Set up details':s.steps[i],Number:String(order.indexOf(i)+1).padStart(2,'0'),Detail:['Open  ·  3 sec','Select  ·  5 sec','Type  ·  4 sec','Click  ·  4 sec','Check  ·  6 sec','End  ·  3 sec'][i]});navigate(st,['screen','organize','repick','edit','playing','complete'][i])
+}
+space(left);line(left);tool(left,'add','Add a step','organize')
+}else {shortcut(left,'menu','edit');for(let i=1;i<=6;i++){let b=row(left,'Step '+i,40,40,0,0,i===4?'selection':null,6,null,'CENTER');label(b,''+i,'Action',i===4?'blue':'muted');navigate(b,'edit')}}
+}
+let center=col(main,'Canvas',canvasW,bodyH,0,0,'canvas',0,null,'CENTER')
+let view=row(center,'Canvas toolbar',canvasW,52,6,[16,0]);label(view,k==='merged'?'03 / 05':'04 / 06','Label','muted');label(view,s.action,'Action');space(view);shortcut(view,'minus','edit');tool(view,'fit','Fit','focus');shortcut(view,'plus','focus');shortcut(view,'expand',focus?'edit':'focus')
+space(center)
+let imageW=Math.min(canvasW-(small?36:56),Math.floor((bodyH-136)*16/9))
+shadow(scene(center,imageW,k))
+space(center)
+let evidence=row(center,'Evidence summary',canvasW-48,58,8);icon(evidence,'link','muted',16);label(evidence,'1 source event','Caption','muted');navigate(evidence,'target');if(!small)label(evidence,'·   '+s.app+'    ·    00:12.4','Caption','muted');space(evidence);if(k==='protected'||k==='mask')badge(evidence,'1 mask');else chip(evidence,'Synthetic project','muted','surface','device')
+if(sideW){
+let pane=col(main,assistant?'Assistant Studio':'Inspector',352,bodyH,h<800?8:14,[20,h<800?10:18],'surface')
+const title={target:'Interaction target',repick:'Pick a target',text:'Instruction',screen:'Screenshot',annotation:'Annotation',timing:'Timing and narration',organize:'Organize steps',merge:'Merge steps',merged:'Timeline updated',privacy:'Privacy review',mask:'Solid mask',protected:'Privacy review',purge:'Purge source frame',edited:'Step properties'}
+let cap=row(pane,'Context',312,32,8);label(cap,assistant?'Assistant':title[k]||'Step properties','Heading');space(cap);shortcut(cap,'close','focus')
+line(pane)
+if(assistant){
+let status=row(pane,'Inference',312,26,6);icon(status,'magic','purple',18);label(status,'Using ChatGPT plan','Label','purple');space(status);navigate(label(status,'Manage usage','Caption','blue'),'account')
+let evidence=item(pane,'link','Step 4  ·  '+s.control,'1 event and 1 approved crop','target',312)
+let talk=col(pane,'Author',312,0,8,0,null,0,null,'MAX')
+let q=col(talk,'Question',264,0,0,12,'selection',12);label(q,k==='undo'?'Set this step to six seconds.':s.help,'Body','text',240)
+let msg=col(pane,'Assistant response',312,0,8);label(msg,'SnapStep','Action','purple')
+label(msg,k==='undo'?'Updated the duration from four to six seconds.':k==='reject'?'I kept your original instruction.':k==='applied'?'The new instruction is on the canvas. Review it before exporting.':'The recorded action is a click on '+s.control+'. The next frame confirms the result.','Body','text',308)
+if(['assistant','proposal'].includes(k)){
+let diff=col(pane,'Suggested copy',312,0,8,14,'inset',8,'line');label(diff,'Current','Label','muted');label(diff,s.prompt,'Body','muted',280);line(diff);label(diff,'Suggested','Label','ok');label(diff,improved(),'Action','text',280);navigate(diff,'proposal')
+let r=row(pane,'Decision',312,38,8);btn(r,k==='proposal'?'Apply change':'Review change',k==='proposal'?'applied':'proposal');btn(r,'Dismiss','reject','Secondary')
+}else{flag(pane,k==='reject'?'Draft unchanged':'Change saved','Return to Guided Studio at any time.','ok','ok','mint',312);btn(pane,k==='reject'?'Try again':'Undo',k==='reject'?'assistant':'edit','Secondary')}
+space(pane);let comp=col(pane,'Composer',312,92,10,12,'raised',8,'edge');label(comp,'Ask about this step…','Body','muted');let controls=row(comp,'Composer actions',288,32);shortcut(controls,'plus','send');space(controls);navigate(square(controls,'send',32,'onBlue','blue',6),'proposal')
+}else if(privateMode){
+let done=k==='protected',del=k==='purge'
+badge(pane,del?'Cannot be undone':done?'1 area protected':'1 suggestion',del?'Failed':done?'Reviewed':'Pending')
+label(pane,del?'Delete this original permanently?':'Reference field','Subhead')
+label(pane,del?'Remove the source image, thumbnails and cached copies. Rebuild affected steps from the sanitized image. Previously shared files cannot be recalled.':'A reference number appears on two matching screens. Check the highlighted area before applying a mask.','Body','muted',306)
+if(!del){field(pane,'Treatment','Solid mask',k==='mask'?'Focus':'Rest',312,'mask');onoff(pane,'Apply to matching screens',true,'mask',312);flag(pane,'Export protection','The final image contains only the replacement pixels.','shield','blue','selection',312)}
+space(pane)
+if(done){btn(pane,'Purge source…','purge','Secondary');btn(pane,'Review tutorial','review')}
+else if(del){btn(pane,'Cancel','protected','Secondary');btn(pane,'Permanently delete','purged','Danger')}
+else {btn(pane,'Dismiss suggestion','issues','Secondary');btn(pane,k==='mask'?'Apply to 2 screens':'Adjust mask',k==='mask'?'protected':'mask')}
+}else if(['target','repick','text','annotation','screen','timing','organize','merge','merged'].includes(k)){
+let dict={
+target:['target','Recorded button',s.control,'Control type','Button','UI Automation','The label and bounds came from the selected window.','Re-pick target','repick'],
+repick:['target','New target',s.control,'Location','Lower right of captured window','Confirm the target','Select the button on the canvas. The original event stays linked.','Confirm target','edited'],
+text:['edit','On-screen text',s.prompt,'Placement','Near target · Automatic','Keep the button visible','Move the callout using the canvas handles.','Save instruction','edited'],
+screen:['screen','Recorded application',s.app,'Original dimensions','1920 × 1080  ·  150%','Image details','The before and after images are linked to this step.','Inspect target','target'],
+annotation:['brush','Annotation','Outline rectangle','Appearance','Purple  ·  3 px','Only in this step','An outline draws attention to the selected control.','Apply annotation','edited'],
+timing:['time','Step duration','4 seconds','Narration',s.prompt,'Linked to instruction','Changes to the instruction also update the narration.','Save timing','edited'],
+organize:['list','Selected steps','02 and 03','Group','Preparation','Keep the evidence','Drag a step to reorder it or combine these two steps.','Merge steps…','merge'],
+merge:['link','New title','Set up details','Duration','9 seconds','Two source events','Merge these steps into one. You can undo this edit.','Merge 2 steps','merged'],
+merged:['ok','New title','Set up details','Duration','9 seconds','5 steps in this tutorial','Both source events are retained. Approval must be renewed.','Undo merge','organize']
+}
+const [ic,l1,v1,l2,v2,hd,desc,cta,dest]=dict[k];square(pane,ic,40);field(pane,l1,v1,'Focus',312);field(pane,l2,v2,'Rest',312);flag(pane,hd,desc,'info','blue','selection',312)
+if(k==='target'||k==='screen')item(pane,'code','Advanced',s.event+'   ·   Before and after','screen',312)
+if(k==='organize'){let r=row(pane,'More actions',312,0,4);tool(r,'cut','Split','edited');tool(r,'eyeOff','Hide','edited');tool(r,'trash','Delete','merged')}
+if(k==='timing')onoff(pane,'Use instruction in guide',true,'text',312)
+space(pane);bottom(pane,'edit',cta,dest,'Back','Primary',312)
+}else{
+field(pane,'Step title',k==='edited'?s.title:s.action,'Rest',312,'text')
+let desc=col(pane,'Instruction',312,0,7);let head=row(desc,'Instruction label',312,24);label(head,'On-screen instruction','Action');space(head);navigate(label(head,'Improve','Label','purple'),'assistant');let copy=col(desc,'Content',312,72,0,12,'surface',6,'edge');label(copy,k==='edited'?improved():s.prompt,'Body','text',288);navigate(copy,'text')
+line(pane);label(pane,'Interaction','Subhead')
+item(pane,'mouse','Click  ·  '+s.control,'Button   ·   Recorded target','target',312)
+if(h>=800)onoff(pane,'Show numbered target',true,'target',312)
+line(pane)
+for(const [ic,name,key] of [['shield','Privacy and redaction','privacy'],['voice','Narration and timing','timing'],['code','Advanced','screen']]){let r=row(pane,name,312,38,8);icon(r,ic,'muted',18);label(r,name,'Action');space(r);if(key==='privacy')chip(r,'1','warning','butter');icon(r,'right','muted',16);navigate(r,key)}
+space(pane);if(h>=800)btn(pane,'Review this step','review','Secondary')
+}}
+let bar=row(a,'Playback timeline',w,78,14,[20,0],'surface');shortcut(bar,'prev','organize');navigate(square(bar,'play',40,'onBlue','blue',20),'preview');shortcut(bar,'next','playing');label(bar,'0:12 / 0:25','Label','muted')
+let count=k==='merged'?5:6,active=k==='merged'?3:4
+const trackW=w-412,tm=row(bar,'Timeline',trackW,44,4)
+for(let i=1;i<=count;i++){let x=inst(tm,'Marker',i<active?'Played':i===active?'Current':'Upcoming',{Title:String(i).padStart(2,'0')});x.resize(Math.floor((trackW-4*(count-1))/count),28);navigate(x,i===active?'edit':i>active?'playing':'organize')}
+space(bar);tool(bar,'voice','1×','timing')
+}
+
+
+function review(a,k){
+const s=story(),pre=['preflight','send'].includes(k),ok=k==='approved',done=k==='checked',issue=k==='issues',send=k==='send'
+frameIntro(a,pre?send?'Approve this request':'Review before using AI':ok?'Ready to export':issue?'Two checks need attention':'Review the tutorial',pre?'No content has been sent. Inspect the selected evidence before continuing.':s.project+'    /    Revision 7    /    6 steps',pre?'saved':'edit')
+let layout=row(a,'Review workspace',1440,743,24,[40,0]);let left=col(layout,'Visual evidence',884,670,18,20,'surface',12,'line')
+let h=row(left,'Evidence',844,30);label(h,pre?'Selected image   ·   1 of 2':'04    /    '+s.action,'Subhead');space(h);badge(h,'1 solid mask');tool(h,'edit','Adjust','mask')
+scene(left,844,'review')
+let t=row(left,'Text evidence',844,76,16,14,'inset',8);icon(t,'text');pair(t,pre?'Instruction selected for review':'On-screen text and narration',s.prompt,580,true);space(t);tool(t,'edit','Edit','text')
+let panel=col(layout,'Review checklist',452,670,16,24,'surface',12,'line')
+if(pre){
+let p=row(panel,'Provider',404,44,10);square(p,'magic',40,'purple','lavender');pair(p,'ChatGPT','Personal workspace   ·   External service',252);space(p);shortcut(p,'settings','account')
+label(panel,send?'Confirm what leaves this PC':'Selected evidence','Heading')
+label(panel,send?'Allow this draft request once. A new destination or a change to the selected content requires a new decision.':'Use only the minimum needed to turn recorded actions into draft instructions.','Body','muted',402)
+for(let [name,yes] of [['6 action labels and event IDs',true],['2 approved, masked images',true],['Original screenshots',false],['Window titles and addresses',false]]){let r=row(panel,name,404,32,10);icon(r,yes?'tick':'square',yes?'blue':'muted');label(r,name,'Body',yes?'text':'muted')}
+flag(panel,'Check the destination','ChatGPT plan usage and account data controls apply. Never send real credentials or protected data.','shield','blue','selection',404)
+space(panel);bottom(panel,'fallback',send?'Allow and generate':'Review request',send?'generate':'send','Use local draft','Primary',404)
+}else{
+let cap=row(panel,'Sign-off',404,36);label(cap,'Revision 7','Heading');space(cap);badge(cap,ok?'Approved':issue?'2 blockers':done?'Checked':'In review',ok||done?'Reviewed':'Pending')
+let msg=issue?'Resolve each item before export.':ok?'Only this approved revision can be exported.':'Check the protected images, instructions and narration together.'
+label(panel,msg,'Body','muted',404)
+for(let [i,t,sub,key] of [[0,'Recorded targets',issue?'Step 3 needs a target label.':'6 steps linked to source evidence','repick'],[1,'Privacy and images',issue?'Review the suggested mask.':'2 protected images   ·   1 reference','privacy'],[2,'Instructions and narration','6 steps   ·   No missing text','text'],[3,'Output preview','Article and offline replay','preview']]){
+let bad=issue&&i<2;let r=row(panel,t,404,70,12,12,bad?'butter':'inset',8);icon(r,bad?'warn':'ok',bad?'warning':'ok');pair(r,t,sub,298);space(r);icon(r,'right');navigate(r,key)}
+if(!issue){let ack=row(panel,'Author confirmation',404,56,10);icon(ack,done||ok?'tick':'square','blue');label(ack,ok?'Approved on this PC by the author.':'I reviewed the images and text in all six steps.','Body','text',360);navigate(ack,ok?'stale':done?'review':'checked')}
+space(panel);bottom(panel,ok?'stale':'edit',issue?'Resolve issues':ok?'Choose outputs':done?'Approve revision 7':'Confirm review',issue?'repick':ok?'export':done?'approved':'checked',ok?'Edit again':'Back to Studio','Primary',404)
+}
+}
+
+
+function player(a,k){
+let s=story(),sim=['practice','hint','typing','complete'].includes(k),moving=k==='playing',success=k==='complete'
+let h=row(a,'Learner controls',1440,72,16,[44,0],'surface');shortcut(h,'back',sim?'sim':'edit');label(h,s.project,'Subhead');chip(h,sim?'Practice':'Preview','blue','selection');space(h);tool(h,'replay','Restart',sim?'practice':'preview');btn(h,sim?'Exit practice':'Exit preview',sim?'sim':'edit','Secondary')
+let stage=col(a,'Learner view',1440,744,12,[0,14],'canvas',0,null,'CENTER')
+if(success){
+space(stage);let panel=shadow(col(stage,'Practice result',560,0,20,36,'surface',16,null,'CENTER'));square(panel,'ok',60,'ok','mint',16);label(panel,'Practice complete','Title');label(panel,s.result,'Subhead','ok');line(panel);let r=row(panel,'Result',488,82,48,0,null,0,null,'CENTER');for(let [num,str] of [['2 / 2','Activities'],['1','Hint used'],['0','Skipped']]){let stack=col(r,str,100,0,4,0,null,0,null,'CENTER');label(stack,num,'Title');label(stack,str,'Caption','muted')}
+label(panel,'All actions stayed inside this simulation.','Body','muted');btn(panel,'Try again','practice');space(stage)
+}else if(k==='typing'){
+space(stage);let panel=shadow(col(stage,'Sample input',584,0,20,36,'surface',16));chip(panel,'ACTIVITY 2 OF 2','purple','lavender');label(panel,'Practice entering a value','Title');label(panel,'Use the supplied training value. Never enter real personal information or a password.','Body','muted',510);item(panel,'copy',s.thing,'Sample value for this activity','complete',512,true);field(panel,s.field,s.thing,'Focus',512,'complete');bottom(panel,'practice','Check answer','complete','Back','Primary',512);space(stage)
+}else{
+let t=row(stage,'Progress heading',1140,38);label(t,sim?'ACTIVITY 1 OF 2':moving?'STEP 5 OF 6':'STEP 4 OF 6','Label','blue');label(t,moving?s.result:s.prompt,'Subhead');space(t);if(sim)chip(t,'Training only','ok','mint','shield');else label(t,'Offline replay','Caption','muted')
+let win=shadow(scene(stage,1140,k==='playing'?'confirmed':k==='preview'?'preview':k,moving?5:4))
+if(k==='practice'){let alt=row(win,'Incorrect choice',108,48,0,0,'white');alt.fills=[paint('white',.001)];place(alt,win.width-320,win.height-100);navigate(alt,'hint')}
+}
+let foot=row(a,'Controls',1440,84,16,[68,0],'surface')
+if(sim){tool(foot,'help','Show a hint','hint');label(foot,k==='hint'?'Try the blue or green button in the lower right.':'Practice uses synthetic values.','Body','muted');space(foot);btn(foot,success?'Back to authoring':'Skip activity',success?'sim':k==='typing'?'complete':'typing','Secondary')}
+else{
+shortcut(foot,'prev','preview');navigate(square(foot,moving?'pause':'play',44,'onBlue','blue',24),moving?'preview':'playing');shortcut(foot,'next',moving?'review':'playing');label(foot,moving?'0:16 / 0:25':'0:12 / 0:25','Action');const progress=row(foot,'Seek bar',802,6,0,0,'line',4);box(progress,'Elapsed',moving?520:385,6,'blue','H',0,0,4);navigate(progress,moving?'preview':'playing');tool(foot,'voice','1×','timing');space(foot);btn(foot,'Review','review','Secondary')
+}}
+function paper(a,w,doc=false){
+const s=story(),b=shadow(col(a,'Guide preview',w,640,13,[36,28],'white',2,'ghost'));let r=row(b,'Document identity',w-72,20);label(r,doc?'TRAINING GUIDE':'KNOWLEDGE ARTICLE','Label',O?'sea':'link');space(r);label(r,'Revision 7','Caption','shadowText')
+label(b,s.project,'Title','ink');label(b,s.desc,'Body','shadowText');box(b,'Rule',w-72,1,'ghost')
+label(b,'Before you begin','Action','ink');label(b,'Open '+s.app+' with access to the training workspace.','Body','ink',w-72)
+let text=O?['Open the room planner.','Choose Thursday, 18 June.','Select Cedar 04 for 10:00–10:30.',s.prompt,'Check that the booking appears in the schedule.']:['Open Configuration and choose New.','Choose Server as the item class.','Enter TRAIN-01 in the Name field.',s.prompt,'Check the confirmation and verify the name.']
+for(let [i,copy] of text.entries()){let r=row(b,'Instruction '+(i+1),w-72,22,12);label(r,String(i+1)+'.','Action','link');label(r,copy,i===3?'Action':'Body','ink')}
+let pic=row(b,'Captioned illustration',w-72,168,18,12,'pale',8);thumbnail(pic,242);pair(pic,'Figure 1',s.entity+' with the '+s.control+' button in the lower right.',w-362,false,'ink','shadowText')
+space(b);let foot=row(b,'Article footer',w-72,20);label(foot,s.aud,'Caption','shadowText');space(foot);label(foot,doc?'Page 1 of 2':'Protected illustration','Caption','shadowText');return b}
+function output(a,k){
+let s=story()
+if(['preview','playing','practice','hint','typing','complete'].includes(k))return player(a,k)
+if(['article','document','layout','print'].includes(k)){
+let doc=k!=='article'
+frameIntro(a,doc?'Printable guide':'Knowledge article',doc?'Word and PDF use the same approved step sequence.':'ServiceNow-oriented HTML fragment. Verify image handling in an authorized test instance.',doc?'done':'export')
+let r=row(a,'Document workspace',1440,743,48,[124,0],'canvas');paper(r,712,doc)
+let b=col(r,'Options',432,640,15,24,'surface',12,'line')
+if(k==='print'){square(b,'ok',48,'ok','mint');label(b,'Two guides saved','Title');label(b,'Both files use the approved text and images from revision 7.','Body','muted',382);item(b,'doc','Tutorial.docx','Editable document',null,384);item(b,'printer','Tutorial.pdf','Fixed layout',null,384);space(b);bottom(b,'layout','Return to outputs','done','Layout','Primary',384);return}
+label(b,doc?'Document settings':'Article settings','Heading')
+if(doc){field(b,'Template','Training guide','Rest',384,'layout');field(b,'Page size','Letter   ·   Portrait','Rest',384,'layout');onoff(b,'Include cover and version',true,'layout',384);onoff(b,'Keep images with steps',true,'layout',384);onoff(b,'Start each chapter on a page',k==='layout','layout',384);item(b,'doc','Word and PDF','2 pages   ·   Captions included','layout',384)}
+else{field(b,'Images','Separate image folder','Rest',384);onoff(b,'Include captions',true,null,384);onoff(b,'Include prerequisites',true,null,384);flag(b,'Script-free HTML','Step text is escaped. The article contains no player code or active links to the source application.','shield','ok','mint',384);flag(b,'Test before publishing','Check the target knowledge editor’s image support and formatting. This export does not publish.','info','blue','selection',384)}
+space(b);bottom(b,doc?'done':'export',doc?k==='layout'?'Save both guides':'Preview layout':'Use these settings',doc?k==='layout'?'print':'layout':'export','Back','Primary',384);return
+}
+let saved=k==='done'
+frameIntro(a,saved?'Your tutorial is ready':'Export tutorial',s.project+'    /    Revision 7    /    Approved',saved?'library':'approved')
+let r=row(a,'Output selection',1440,743,24,[92,0]);let b=col(r,'Formats',752,626,20,28,'surface',12,'line')
+label(b,saved?'Saved on this PC':'Select output formats','Heading')
+for(let [ic,title,desc,d] of [['playbook',saved?'Tutorial.html':'Standalone replay','One offline file with playback controls and captions.','preview'],['article',saved?'Article.html and images':'Knowledge article','Script-free HTML with numbered steps and images.','article']]){
+let fr=row(b,title,696,118,18,18,saved?'inset':'selection',10,saved?'line':'blue');square(fr,ic,52,'blue','surface');pair(fr,title,desc,405,true);space(fr);if(!saved)icon(fr,'tick','blue');btn(fr,saved?'Open':'Preview',d,'Secondary')}
+if(saved){label(b,'Explore later releases','Subhead');let rb=row(b,'Roadmap',696,48,10);for(let [t,key] of [['Guided practice','sim'],['Word and PDF','document'],['Narrated video','media']])btn(rb,t,key,'Secondary');label(b,'These prototypes are separate from the first HTML release.','Caption','muted')}
+else {label(b,'Include in both outputs','Subhead');for(let s of ['Step numbers','Protected images and annotations','Accessible captions'])onoff(b,s,true,null,696)}
+space(b);let path=row(b,'Destination',696,40,8);icon(path,'folder');label(path,'Local exports   /   Training   /   Revision 7','Body','muted')
+let side=col(r,'Export status',480,626,20,28,'surface',12,'line');badge(side,saved?'2 files saved':'Approved for export');label(side,'Revision 7','Title');label(side,'6 tutorial steps    ·    25 seconds','Body','muted');line(side)
+for(let t of ['Screenshots and text reviewed','Protected pixels only','No source event payloads','Works without the authoring app']){let q=row(side,t,404,26,10);icon(q,'ok','ok');label(q,t,'Body')}
+flag(side,saved?'Keep the article images together':'Local output only',saved?'Include the image folder when transferring the article.':'Nothing will be sent to a live system.','info','blue','selection',424)
+space(side);bottom(side,saved?'edit':'review',saved?'My projects':'Export 2 formats',saved?'library':'render',saved?'Edit tutorial':'Review','Primary',424)
+}
+
+
+function media(a,k){
+const s=story(),sim=k==='sim'||k==='rules',done=k==='movieDone',render=k==='movie'
+frameIntro(a,sim?'Guided practice':done?'Video saved':'Narrated video',s.project+'    /    Revision 7    /    '+(sim?'Training simulation':'Media production'),'done',sim?'practice':done?'done':'movie',sim?'Try it':done?'Return to files':'Render…')
+let r=row(a,'Authoring view',1440,743,24,[32,0]),l=col(r,'Output preview',904,680,14,18,'surface',12,'line')
+let h=row(l,'Player heading',868,38);label(h,sim?'Activity 1 of 2':'Step 4 of 6','Subhead');space(h);chip(h,sim?'Simulation only':'1920 × 1080','blue','selection',sim?'shield':'video')
+let n=scene(l,868,sim?'rules':k==='narrate'?'narrate':k==='captions'?'captions':'media')
+if(k==='captions'){let c=row(n,'Caption',0,36,0,[14,0],'black',6);label(c,s.prompt,'Action','white');place(c,38,78)}
+let strip=row(l,'Timeline',868,38,8);shortcut(strip,'prev','preview');shortcut(strip,'play',sim?'practice':'preview','blue');shortcut(strip,'next','playing');for(let i=1;i<=6;i++)navigate(inst(strip,'Marker',i===4?'Current':i<4?'Played':'Upcoming',{Title:String(i).padStart(2,'0')}),i===4?'timing':'preview');space(strip);label(strip,'0:12 / 0:25','Label','muted')
+let bottomLine=row(l,'Tracks',868,26,8)
+if(sim){icon(bottomLine,'shield','ok');label(bottomLine,'No connection to the source application. All practice input stays local.','Caption','muted')}
+else{icon(bottomLine,'voice','muted');label(bottomLine,'Voice','Label','muted');for(let i=0;i<6;i++){
+let clip=row(bottomLine,'Voice segment '+(i+1),119,22,3,[8,0],i===3?'lavender':'inset',4);for(let j=0;j<16;j++){box(clip,'Level',3,3+Math.floor(Math.abs(Math.sin((i+1)*j*.34))*13),i===3?'purple':'edge','V',0,0,1)}navigate(clip,'narrate')}}
+let b=col(r,'Output settings',448,680,16,24,'surface',12,'line')
+if(sim){
+label(b,k==='rules'?'Answers and hints':'Interaction','Heading');item(b,'mouse','Click the '+s.control+' button','Expected action   ·   Step 4','rules',400,true)
+item(b,'keyboard','Enter sample text',s.field+'   ·   '+s.thing,'typing',400)
+if(k==='rules'){
+field(b,'First hint','Look near the bottom right.','Focus',400);field(b,'On another miss','Show the target and retry.','Rest',400);field(b,'On success','Advance to the sample entry.','Rest',400);onoff(b,'Allow learner to skip',true,null,400)
+}else{
+field(b,'Instruction',s.prompt,'Rest',400);onoff(b,'Require correct selection',true,'rules',400);onoff(b,'Offer hints after a miss',true,'hint',400);flag(b,'Training values only','Do not request real personal information or credentials.','shield','blue','selection',400)}
+space(b);bottom(b,k==='rules'?'sim':'done',k==='rules'?'Test practice':'Answers and hints',k==='rules'?'practice':'rules','Back','Primary',400)
+}else if(render||done){
+square(b,done?'ok':'video',48,done?'ok':'blue',done?'mint':'selection');label(b,done?'Ready to share':'Rendering video','Heading')
+label(b,done?'The video and captions were generated from the same approved revision.':'Reconstructing the recorded states with pointer motion and approved narration.','Body','muted',394)
+if(!done){let tr=row(b,'Progress',396,8,0,0,'line',4);box(tr,'Rendered',262,8,'blue','H',0,0,4);label(b,'4 of 6 steps    ·    66%','Label','muted')}
+item(b,'video','Tutorial.mp4','H.264   ·   1080p   ·   25 sec',null,400);item(b,'text','Tutorial.vtt','English captions',null,400)
+flag(b,'Reconstructed playback','The video uses selected keyframes. Some transitions are abbreviated.','info','blue','selection',400)
+space(b);bottom(b,'media',done?'View files':'View result',done?'done':'movieDone',done?'Edit settings':'Cancel render','Primary',400)
+}else{
+let tabs=row(b,'Media tabs',400,38,4);for(const [name,ic,key] of [['Video','video','media'],['Voice','voice','narrate'],['Captions','text','captions']])tool(tabs,ic,name,key,k===key)
+line(b)
+if(k==='media'){
+label(b,'Video settings','Heading');field(b,'Quality','1080p   ·   H.264','Rest',400);item(b,'mic','Voice track','6 approved segments   ·   Edit voice','narrate',400);item(b,'text','Captions','Include timed text   ·   English','captions',400);onoff(b,'Animate cursor',true,null,400);onoff(b,'Show click indicators',true,null,400)
+}else if(k==='narrate'){
+label(b,'Narration','Heading');field(b,'Voice source','Installed Windows voice','Rest',400);field(b,'Spoken text',s.prompt,'Focus',400);field(b,'Pronounce '+s.thing+' as',O?'Cedar zero four':'Train zero one','Rest',400);onoff(b,'Fit speech to step duration',true,'timing',400);item(b,'voice','Preview this step','4 seconds   ·   Regular speed','preview',400)
+}else{
+label(b,'Captions and motion','Heading');field(b,'Caption text',s.prompt,'Focus',400);field(b,'Time range','00:12.0  –  00:16.0','Rest',400);field(b,'Target zoom','125%   ·   Ease out','Rest',400);onoff(b,'Include a separate VTT file',true,null,400);onoff(b,'Reduce cursor motion',false,null,400)}
+space(b);bottom(b,'done','Render video','movie','Back','Primary',400)
+}
+}
+
+
+function settings(a,k){
+const s=story(),isClient=['mcp','pair','grant','session','activity','remote'].includes(k)
+const configs={
+mcp:['MCP connections','Use an authorized assistant to work with this project.', 'code','Local server','Off until you choose to connect. The desktop must remain open.',[
+['Local access only','A client on this PC requests a supervised session.','device','pair'],
+['What an assistant can do','Review commands, content access and human approvals.','list','commands'],
+['Remote access','Later release   ·   Disabled by default','lock','remote']],'Enable and pair','pair','library'],
+pair:['Pair an assistant','Review the requesting client before sharing a project.', 'device','Codex on this PC','Incoming connection   ·   Local stdio bridge',[
+['Project',s.project,'folder','library'],['Session','Ends when disconnected or after 30 minutes.','time',null],['No content shared yet','Local clients can forward content to external models.','shield','safety']],'Choose permissions','grant','mcp'],
+grant:['Project permissions','This grant applies to one client, one project and one session.', 'shield','Codex   /   30 minutes',s.project+'   ·   Synthetic data only',[
+['Read permitted evidence','Unreviewed synthetic text and filtered visual evidence.','eye',true],['Edit the working draft','Explicit reversible changes can be undone.','edit',true],['Start approved jobs','Draft, validate and export an approved revision.','play',true],['Raw input or credentials','Always excluded.','lock',false]],'Allow session','session','pair'],
+session:['Supervised session','A desktop author has granted access to this project.', 'code','Codex is connected','This PC   ·   Expires in 24 minutes   ·   '+s.project,[
+['Recording request','Awaiting your decision. Nothing is being captured.','record','approval'],['Active permissions','Read synthetic evidence, edit and request jobs.','shield','grant'],['Activity history','3 authorized actions   ·   1 pending request','history','activity']],'View request','approval','edit'],
+activity:['Session activity','Only action names, times, results and references appear here.', 'history','Codex   /   This PC','No captured text, image data or credentials in the log.',[
+['09:42   Request recording','Pending desktop confirmation   ·   Request 014','record','approval'],['09:41   Propose instruction','Queued for review   ·   Revision 7','edit','proposal'],['09:40   Inspect step 4','Allowed   ·   Synthetic project','eye','target'],['09:38   Open session','Granted by the author   ·   30 minutes','ok','session']],'Revoke access','revoke','session'],
+remote:['Remote clients','Later release   /   Organization-managed deployment', 'lock','Remote control is unavailable','The first release accepts local supervised sessions only.',[
+['Require managed identity','Verify the remote client and workspace.','user',null],['Enforce project policy','An external connection cannot grant its own permissions.','shield','policy'],['Require an attended desktop','Do not allow background recording.','screen','approval']],'Local connections','mcp','settings'],
+settings:['Preferences','Control how SnapStep works on this PC.', 'tune','Appearance and editing','Follow the Windows theme. Preserve the selected step when switching views.',[
+['Theme','Use system setting   ·   Preview alternate theme','device','alternate'],['ChatGPT account','Connection, workspace and usage','magic','account'],['Keyboard and accessibility','Text, motion, focus indicators and shortcuts','keyboard','access'],['Local storage','Retention and source deletion','folder','storage']],'Open Studio','edit','library'],
+policy:['Organization policy','Preview an administrator-managed configuration.', 'shield','Restricted workspace','External inference and client permissions follow the organization policy.',[
+['Allowed windows','Capture only approved training applications.','screen',true],['Allow external AI','Disabled by policy in this example.','cloud',false],['Allow MCP clients','Approved local clients only.','code',true],['Allow browser enrichment','No extension is required to record.','language',false]],'View deployment','deploy','settings'],
+storage:['Storage and retention','Local files, protected images and project cleanup.', 'folder','Private project storage','Stored in the current Windows user profile, outside the source repository.',[
+['Original frames','Review after 30 days   ·   Set by local policy','photo','purge'],['Protected assets','Keep while the project is active.','shield','protected'],['Archive and recovery','Inspect interrupted recordings.','history','recover'],['Disk space','Check before recording starts.','server','disk']],'Review project data','privacy','settings'],
+access:['Accessibility','Use system settings or preview adjustments.', 'keyboard','Keyboard and display','Focus returns to the selected step after closing a panel.',[
+['Windows contrast themes','Follow the system setting.','device',true],['Reduce motion','Use instant changes between steps.','play',true],['Always show captions','Keep approved narration text visible.','text',true],['Keyboard reference','Editing, playback and capture shortcuts','keyboard','keys']],'See compact view','compact','settings'],
+extension:['Browser enrichment','Optional adapter for workflows with incomplete UI Automation information.', 'language','Extension disconnected','Record Windows applications and browsers without an extension.',[
+['Selected tab only','Ask before attaching to the matching browser tab.','lock',false],['Read relevant controls','Limit data to the active action. No page dump.','target',false],['Fallback','Use the captured region and mark any missing label.','warn','repick']],'Inspect target','target','settings'],
+deploy:['Managed deployment','Later release   /   Administrator review', 'device','Pilot readiness','A signed distribution and policy review must precede wider use.',[
+['Package integrity','Signing, licenses and version checks','shield','gates'],['Organization policy','Approved applications, AI and retention','list','policy'],['Rollback','Preserve the previous build and project format backups.','history','recover'],['Support bundle','Verify content exclusions before sharing.','help','diagnostic']],'View release gates','gates','settings'],
+diagnostic:['Diagnostics','Check local services without exposing project content.', 'tune','Local service health','Support details exclude screenshots, prompts, paths and credentials.',[
+['Capture','1 missing event   ·   Inspect recovery options','warn','gap'],['Project store','Last complete write recovered','ok','recover'],['ChatGPT','Sign-in expired   ·   No pending uploads','lock','auth'],['MCP server','Off   ·   No active sessions','code','mcp']],'Review recovery','recover','settings']
+}
+let [title,subtitle,ic,header,description,rows,cta,dest,prev]=configs[k]
+top(a,s.project);let shell=row(a,'Preferences and access',1440,848,0)
+let left=col(shell,'Navigation',264,848,6,[16,24],'surface');tool(left,'back','My projects','library');line(left)
+for(let [tag,items] of [['GENERAL',[['tune','Preferences','settings'],['magic','ChatGPT','account'],['folder','Storage','storage'],['keyboard','Accessibility','access']]],['AUTOMATION',[['code','MCP connections','mcp'],['history','Activity','activity'],['language','Browser adapter','extension']]],['MANAGEMENT',[['shield','Policy','policy'],['device','Deployment','deploy'],['help','Diagnostics','diagnostic']]]]){
+let tagBox=row(left,tag,232,38,0,[12,0]);label(tagBox,tag,'Label','muted')
+for(let [sym,name,to] of items){let active=k===to||to==='mcp'&&isClient&&k!=='activity';let r=row(left,name,232,40,10,[12,0],active?'selection':null,6);icon(r,sym,active?'blue':'muted',20);label(r,name,active?'Action':'Body',active?'blue':'text');navigate(r,to)}}
+space(left);tool(left,'grid','Design directory','map')
+let panel=col(shell,'Content',1176,848,20,[54,36],'inset')
+titles(panel,isClient?'AUTOMATION   /   MCP':'SNAPSTEP   /   SETTINGS',title,subtitle,1000)
+let r=row(panel,'Options',1068,604,24);let form=col(r,'Settings',704,604,16,24,'surface',12,'line')
+let head=row(form,'Section',656,80,16);square(head,ic,48);pair(head,header,description,580,true)
+line(form)
+for(let [l,v,sym,t] of rows){if(typeof t==='boolean'){let rr=row(form,l,656,68,14);icon(rr,sym);pair(rr,l,v,526);space(rr);inst(rr,'Switch',t?'On':'Off')}else item(form,sym,l,v,t,656)}
+space(form);bottom(form,prev,cta,dest,isClient?'Back':'Close',k==='activity'?'Danger':'Primary',656)
+let side=col(r,'Help and policy',340,604,16,20,'surface',12,'line');square(side,isClient?'shield':'info',42,'purple','lavender')
+label(side,isClient?'You stay in control':'On this device','Heading')
+label(side,isClient?'The assistant can request these actions. A person at this desktop must approve them.':'A setting controlled by your organization stays locked. Local preferences apply only where policy allows.','Body','muted',296)
+if(isClient){for(let text of ['Start recording or change scope','Send content to a new destination','Approve an export revision','Permanently delete source data']){let q=row(side,text,298,46,10);icon(q,'lock','muted',18);label(q,text,'Body','text',264)}
+line(side);navigate(label(side,'Inspect approval rules','Action','blue'),'safety')
+}else{item(side,'shield','Privacy controls','Review protected images','privacy',300);item(side,'code','Automation','Manage local connections','mcp',300)}
+if(k==='access'||k==='diagnostic'){
+const actions=row(side,'More views',300,40,8)
+if(k==='access'){btn(actions,'Narrow window','small','Secondary');btn(actions,'Wide desktop','wide','Secondary')}
+else{btn(actions,'File damage','broken','Secondary');btn(actions,'Export error','failed','Secondary')}
+}
+space(side)
+if(['session','grant'].includes(k))btn(side,k==='session'?'Revoke access':'Deny request',k==='session'?'revoke':'mcp','Secondary')
+else btn(side,isClient?'Command coverage':'Keyboard reference',isClient?'commands':'keys','Secondary')
+}
+
+
+const byGroup={0:cover,1:cover,2:home,3:dialog,4:capture,5:capture,6:dialog,7:editor,8:editor,9:editor,10:editor,11:review,12:output,13:output,14:output,15:media,16:settings,17:settings,18:dialog,19:editor,20:cover}
+const byKey={remove:dialog,stop:dialog,blocked:dialog,preflight:review,send:review,purged:dialog,stale:dialog,render:dialog,failed:dialog,sim:media,rules:media,revoke:dialog,revoked:dialog,approval:dialog,diagnostic:settings}
+const align={MIN:'flex-start',CENTER:'center',MAX:'flex-end'}
+const views={}
+for(const [g,groupName,items] of definitions){
+ const op=document.createElement('optgroup');op.label=g+' · '+groupName;select.appendChild(op)
+ for(const [k,t] of Object.entries(items))for(let prefix of ['A','B']){
+ let code=prefix+k;if(!F[code])continue;views[code]={title:t,renderer:byKey[k]||byGroup[Number(g)]}
+ let opt=document.createElement('option');opt.value=code;opt.textContent=(F['B'+k]?prefix==='B'?'Office   /   ':'IT   /   ':'')+t;op.appendChild(opt)
+ }}
+function toDOM(n){
+ let e=document.createElement('div');let sty=e.style
+ if(n.characters!==undefined){
+ let glyph=n.fontName==='Icons'
+ let [size,line,weight]=glyph?[n.fontSize,n.fontSize,400]:n.textStyleId
+ if(glyph){let name=n.name.split(' / ')[1];e.textContent=String.fromCharCode(parseInt(symbols[name]||'e10c',16));sty.fontFamily='"Segoe Fluent Icons","Segoe MDL2 Assets",sans-serif';e.ariaLabel=name}
+ else e.textContent=n.characters
+ sty.color=n.fills[0];sty.fontSize=size+'px';sty.lineHeight=line+'px';sty.fontWeight=weight;sty.textAlign=(n.textAlignHorizontal||'LEFT').toLowerCase()
+ if(size>=20&&!glyph)sty.letterSpacing='-0.02em'
+ sty.whiteSpace=n.width?'pre-wrap':'pre';if(n.width)sty.width=n.width+'px'
+ }else{
+ const hor=n.layoutMode==='HORIZONTAL'
+ Object.assign(sty,{display:'flex',flexDirection:hor?'row':'column',alignItems:align[n.counterAxisAlignItems],justifyContent:align[n.primaryAxisAlignItems],gap:(n.itemSpacing||0)+'px',background:n.fills?.[0]||'transparent',borderRadius:(n.cornerRadius||0)+'px',overflow:n.clipsContent?'hidden':'visible'})
+ for(let p of ['Left','Top','Right','Bottom'])sty['padding'+p]=(n['padding'+p]||0)+'px'
+ for(let [axis,size] of [['Horizontal','width'],['Vertical','height']]){
+ let mode=n['layoutSizing'+axis]
+ sty[size]=mode==='HUG'?'max-content':n[size]+'px'
+ if(mode==='FILL'){
+ if((n.parent.layoutMode==='HORIZONTAL')===(axis==='Horizontal')){sty.flex='1 0 0';sty[size]='0px'}else{sty.alignSelf='stretch';sty[size]='auto'}
+ }}
+ sty.boxShadow=[n.strokes?.length?'inset 0 0 0 '+(n.strokeWeight||1)+'px '+n.strokes[0]:'',n.effects?'0 5px 20px -3px #07112326':''].filter(Boolean).join(', ')
+ for(let c of n.children)e.appendChild(toDOM(c))
+ }
+ if(n.layoutPositioning==='ABSOLUTE'){sty.position='absolute';sty.top=n.y+'px';sty.left=n.x+'px';sty.zIndex='1'}
+e.dataset.name=n.name||''; if(n.passThrough)sty.pointerEvents='none'
+ if(n.dst){e.setAttribute('role','button');e.tabIndex=0;e.dataset.to=n.dst;e.title='Open '+views[n.dst].title
+ e.addEventListener('click',ev=>{ev.stopPropagation();go(n.dst)})
+ e.onkeydown=ev=>{if(ev.key==='Enter'||ev.key===' '){ev.stopPropagation();ev.preventDefault();go(n.dst)}}}
+ return e
+}
+function fit(){let w=curr.width,h=curr.height;host.style.width=w+'px';host.style.height=h+'px';host.style.transform='translate(-50%,-50%) scale('+Math.min(innerWidth/w,(innerHeight-54)/h)+')'}
+function draw(id){
+ if(!Object.hasOwn(views,id))id='Acover'
+ state(id);currentId=id;idx=0;links.length=0;ids.length=0
+ let [w,h]=({compact:[1280,720],small:[1024,640],wide:[1920,1080]})[now]||[1440,900]
+ let root=obj();root.id=F[id];root.name=views[id].title;root.resize(w,h)
+ startFrame(root);views[id].renderer(root,now)
+ for(let z of links)z.n.dst=z.dst
+ host.replaceChildren(toDOM(root));select.value=id;document.title=views[id].title+' · SnapStep design review'
+ document.getElementById('theme').disabled=!F['B'+now]
+ document.getElementById('hint').textContent='Design prototype   ·   Synthetic data'
+ fit()
+}
+function go(id,save=true){if(id===currentId)return;if(save&&currentId)historyList.push(currentId);draw(id);history.replaceState(null,'','#'+currentId)}
+select.onchange=()=>go(select.value)
+document.getElementById('home').onclick=()=>go('Acover')
+document.getElementById('goBack').onclick=()=>go(historyList.pop()||'Acover',false)
+document.getElementById('theme').onclick=()=>go((currentId[0]==='B'?'A':'B')+now)
+document.getElementById('hints').onchange=e=>document.body.classList.toggle('hints',e.target.checked)
+const shift=i=>go(select.options[(select.selectedIndex+i+select.options.length)%select.options.length].value)
+document.getElementById('next').onclick=()=>shift(1)
+document.getElementById('previous').onclick=()=>shift(-1)
+window.onresize=fit
+window.onkeydown=ev=>{if(ev.target.tagName==='SELECT')return;if(ev.key==='Escape')document.getElementById('goBack').click();if(ev.key==='ArrowRight')shift(1);if(ev.key==='ArrowLeft')shift(-1)}
+window.onhashchange=()=>draw(location.hash.slice(1))
+draw(location.hash.slice(1))
+})()
+</script>
+</body></html>

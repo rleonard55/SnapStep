@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="src/SnapStep.Core/SnapStep.Core.csproj" />
+  <Project Path="src/SnapStep.Studio/SnapStep.Studio.csproj" />
+  <Project Path="tests/SnapStep.Tests/SnapStep.Tests.csproj" />
+</Solution>

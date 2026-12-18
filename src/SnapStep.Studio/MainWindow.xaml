@@ -1,0 +1,1181 @@
+<Window x:Class="SnapStep.Studio.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="clr-namespace:SnapStep.Studio"
+    Title="SnapStep" Icon="Assets/SnapStep.ico" Width="1430" Height="912"
+    MinWidth="990" MinHeight="630" WindowStartupLocation="CenterScreen"
+    FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14" Foreground="{DynamicResource Ink}"
+    Background="{DynamicResource Surface}" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display"
+    PreviewKeyDown="PlayerKeyDown" Loaded="WindowLoaded" Closed="WindowClosed" SizeChanged="WindowSizeChanged">
+    <Window.Resources>
+        <DropShadowEffect x:Key="TargetGlow" Color="#9970FF" ShadowDepth="0" BlurRadius="16" Opacity=".65"/>
+        <Style x:Key="InsetVerticalScroll" TargetType="ScrollViewer">
+            <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
+            <Setter Property="HorizontalScrollBarVisibility" Value="Disabled"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollViewer">
+                        <Grid Background="Transparent">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <ScrollContentPresenter x:Name="PART_ScrollContentPresenter" ClipToBounds="True"
+                                    Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                    CanContentScroll="{TemplateBinding CanContentScroll}"/>
+                            <ScrollBar x:Name="PART_VerticalScrollBar" Grid.Column="1" Orientation="Vertical"
+                                    Width="14" Margin="5,0,0,0" Focusable="False"
+                                    Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}"
+                                    Maximum="{TemplateBinding ScrollableHeight}" ViewportSize="{TemplateBinding ViewportHeight}"
+                                    Value="{TemplateBinding VerticalOffset}">
+                                <ScrollBar.Template>
+                                    <ControlTemplate TargetType="ScrollBar">
+                                        <ControlTemplate.Resources>
+                                            <Style x:Key="ScrollPage" TargetType="RepeatButton">
+                                                <Setter Property="Focusable" Value="False"/>
+                                                <Setter Property="Template">
+                                                    <Setter.Value>
+                                                        <ControlTemplate TargetType="RepeatButton">
+                                                            <Border Background="Transparent"/>
+                                                        </ControlTemplate>
+                                                    </Setter.Value>
+                                                </Setter>
+                                            </Style>
+                                        </ControlTemplate.Resources>
+                                        <Track x:Name="PART_Track" Orientation="Vertical" IsDirectionReversed="True">
+                                            <Track.DecreaseRepeatButton>
+                                                <RepeatButton Style="{StaticResource ScrollPage}" Command="ScrollBar.PageUpCommand"/>
+                                            </Track.DecreaseRepeatButton>
+                                            <Track.IncreaseRepeatButton>
+                                                <RepeatButton Style="{StaticResource ScrollPage}" Command="ScrollBar.PageDownCommand"/>
+                                            </Track.IncreaseRepeatButton>
+                                            <Track.Thumb>
+                                                <Thumb>
+                                                    <Thumb.Template>
+                                                        <ControlTemplate TargetType="Thumb">
+                                                            <Border x:Name="Grip" Width="6" CornerRadius="3" Background="{DynamicResource Muted}"/>
+                                                            <ControlTemplate.Triggers>
+                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                    <Setter TargetName="Grip" Property="Background" Value="{DynamicResource Ink}"/>
+                                                                </Trigger>
+                                                            </ControlTemplate.Triggers>
+                                                        </ControlTemplate>
+                                                    </Thumb.Template>
+                                                </Thumb>
+                                            </Track.Thumb>
+                                        </Track>
+                                    </ControlTemplate>
+                                </ScrollBar.Template>
+                            </ScrollBar>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style x:Key="Small" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+            <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+            <Setter Property="FontSize" Value="12"/>
+        </Style>
+        <Style x:Key="Heading" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+            <Setter Property="FontSize" Value="20"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style x:Key="Label" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin" Value="0,14,0,6"/>
+        </Style>
+        <Style x:Key="SettingsPage" TargetType="TextBlock" BasedOn="{StaticResource Heading}">
+            <Setter Property="FontSize" Value="24"/>
+            <Setter Property="Margin" Value="0,0,0,18"/>
+        </Style>
+        <Style x:Key="SettingsCard" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource Surface}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Padding" Value="16"/>
+            <Setter Property="Margin" Value="0,0,0,10"/>
+        </Style>
+        <Style x:Key="SettingsCategory" TargetType="TabItem">
+            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+            <Setter Property="Margin" Value="0,0,0,4"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabItem">
+                        <Border x:Name="Entry" Background="Transparent" BorderBrush="Transparent"
+                                BorderThickness="1" CornerRadius="6" MinHeight="42">
+                            <Grid>
+                                <Border x:Name="SelectionBar" Width="3" Height="18" HorizontalAlignment="Left"
+                                        CornerRadius="2" Background="{DynamicResource Blue}" Visibility="Collapsed"/>
+                                <StackPanel Orientation="Horizontal" Margin="13,0,10,0" VerticalAlignment="Center">
+                                    <TextBlock Text="{TemplateBinding Tag}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                               Width="26" FontSize="15" Foreground="{DynamicResource Blue}"/>
+                                    <ContentPresenter ContentSource="Header" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Entry" Property="Background" Value="{DynamicResource TileFill}"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Entry" Property="Background" Value="{DynamicResource Tint}"/>
+                                <Setter TargetName="SelectionBar" Property="Visibility" Value="Visible"/>
+                                <Setter Property="FontWeight" Value="SemiBold"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Entry" Property="BorderBrush" Value="{DynamicResource Blue}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="SettingsNavigation" TargetType="TabControl">
+            <Setter Property="TabStripPlacement" Value="Left"/>
+            <Setter Property="ItemContainerStyle" Value="{StaticResource SettingsCategory}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabControl">
+                        <Grid Background="{DynamicResource Canvas}">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="172"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                            <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}"
+                                    BorderThickness="0,0,1,0" Padding="12,18,12,12">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Top" Text="Settings" Style="{StaticResource Heading}"
+                                               Foreground="{DynamicResource Ink}" Margin="9,0,0,16"/>
+                                    <StackPanel IsItemsHost="True" KeyboardNavigation.TabNavigation="Once"/>
+                                </DockPanel>
+                            </Border>
+                            <ContentPresenter x:Name="PART_SelectedContentHost" Grid.Column="1" ContentSource="SelectedContent"/>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="SettingsToggle" TargetType="CheckBox">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <Grid Background="Transparent" Width="48" Height="34">
+                            <Border x:Name="SwitchTrack" Width="42" Height="22" CornerRadius="11" BorderThickness="1"
+                                    Background="{DynamicResource TileFill}" BorderBrush="{DynamicResource Edge}">
+                                <Ellipse x:Name="SwitchThumb" Width="14" Height="14" Fill="{DynamicResource Muted}"
+                                         HorizontalAlignment="Left" Margin="3,0"/>
+                            </Border>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="SwitchTrack" Property="Background" Value="{DynamicResource AccentFill}"/>
+                                <Setter TargetName="SwitchThumb" Property="Fill" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}"/>
+                                <Setter TargetName="SwitchThumb" Property="HorizontalAlignment" Value="Right"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="SwitchTrack" Property="BorderBrush" Value="{DynamicResource Blue}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="SwitchTrack" Property="BorderThickness" Value="2"/>
+                                <Setter TargetName="SwitchTrack" Property="BorderBrush" Value="{DynamicResource Blue}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="ChatBubble" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource TileFill}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="Padding" Value="10,8"/>
+        </Style>
+        <Style x:Key="ChatExpander" TargetType="Expander">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Expander">
+                        <StackPanel>
+                            <ToggleButton Content="{TemplateBinding Header}" Foreground="{DynamicResource Ink}"
+                                          IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border x:Name="Face" Background="{DynamicResource Field}" BorderBrush="{DynamicResource Line}"
+                                                BorderThickness="1" CornerRadius="6" Padding="9,6">
+                                            <DockPanel>
+                                                <Path x:Name="Arrow" DockPanel.Dock="Right" Data="M0,0 L4,4 8,0"
+                                                      Stroke="{DynamicResource Muted}" StrokeThickness="1.4"
+                                                      VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                                <ContentPresenter VerticalAlignment="Center" ClipToBounds="True"/>
+                                            </DockPanel>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Blue}"/></Trigger>
+                                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Blue}"/></Trigger>
+                                            <Trigger Property="IsChecked" Value="True"><Setter TargetName="Arrow" Property="Data" Value="M0,4 L4,0 8,4"/></Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <ContentPresenter x:Name="OptionsPanel" Margin="0,7,0,0" Visibility="Collapsed"/>
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsExpanded" Value="True"><Setter TargetName="OptionsPanel" Property="Visibility" Value="Visible"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="Button">
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="MinHeight" Value="35"/>
+            <Setter Property="Background" Value="{DynamicResource Field}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Edge}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+            <Setter Property="Padding" Value="13,6"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Chrome" CornerRadius="6" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="1" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="BorderBrush" Value="#4393E4"/></Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Chrome" Property="BorderBrush" Value="#CE6F00"/></Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Chrome" Property="Opacity" Value=".7"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Chrome" Property="Opacity" Value=".44"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Blue}"/>
+            <Setter Property="Background" Value="{DynamicResource AccentFill}"/>
+        </Style>
+        <Style x:Key="Flat" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="Padding" Value="9,4"/>
+        </Style>
+        <Style x:Key="InsertGap" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}"/>
+            <Setter Property="MinHeight" Value="20"/>
+            <!-- Keep the gap hit-testable without shifting the cards on hover. -->
+            <Setter Property="Opacity" Value="0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid Background="Transparent">
+                            <Border Height="1" Margin="10,0" Background="{DynamicResource Blue}"/>
+                            <Border x:Name="Chip" Width="32" Height="18" CornerRadius="9"
+                                    BorderThickness="1" BorderBrush="{DynamicResource Blue}" Background="{DynamicResource Tint}">
+                                <Path Data="M 0,4 H 8 M 4,0 V 8" Stroke="{DynamicResource Blue}" StrokeThickness="1.5"
+                                      VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                            </Border>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Chip" Property="BorderBrush" Value="#CE6F00"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True"><Setter Property="Opacity" Value="1"/></Trigger>
+                <Trigger Property="IsKeyboardFocused" Value="True"><Setter Property="Opacity" Value="1"/></Trigger>
+                <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0"/></Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style TargetType="TextBox">
+            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource Ink}"/>
+            <Setter Property="Padding" Value="9,8"/>
+            <Setter Property="Background" Value="{DynamicResource Field}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Edge}"/>
+            <Setter Property="MinHeight" Value="36"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <Style TargetType="CheckBox">
+            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+        </Style>
+        <Style x:Key="PickerItem" TargetType="ComboBoxItem">
+            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBoxItem">
+                        <Border x:Name="Item" CornerRadius="4" Padding="10,7" Background="Transparent">
+                            <ContentPresenter VerticalAlignment="Center" ClipToBounds="True"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsSelected" Value="True"><Setter TargetName="Item" Property="Background" Value="{DynamicResource Tint}"/></Trigger>
+                            <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Item" Property="Background" Value="{DynamicResource Line}"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="ComboBox">
+            <Setter Property="MinHeight" Value="36"/>
+            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+            <Setter Property="Background" Value="{DynamicResource Field}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Edge}"/>
+            <Setter Property="ItemContainerStyle" Value="{StaticResource PickerItem}"/>
+            <Setter Property="MaxDropDownHeight" Value="320"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <Grid ClipToBounds="True">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="30"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.Resources>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="TextWrapping" Value="NoWrap"/>
+                                    <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                    <Setter Property="VerticalAlignment" Value="Center"/>
+                                </Style>
+                            </Grid.Resources>
+                            <Border x:Name="PickerChrome" Grid.ColumnSpan="2" CornerRadius="7" BorderThickness="1"
+                                    Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"/>
+                            <ContentPresenter x:Name="CurrentChoice" Margin="10,3,2,3" VerticalAlignment="Center" ClipToBounds="True"
+                                  TextElement.Foreground="{TemplateBinding Foreground}" IsHitTestVisible="False"
+                                  Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                  ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}"/>
+                            <Path x:Name="PickerChevron" Grid.Column="1" Data="M0 0 L5 5 10 0" Stroke="{DynamicResource Ink}"
+                                  StrokeThickness="1.6" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                            <ToggleButton x:Name="PickerToggle" Grid.ColumnSpan="2" Focusable="False" ClickMode="Press" Cursor="Hand"
+                                          HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                          IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource AncestorType=ComboBox}, Mode=TwoWay}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border Background="Transparent"/>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <Popup x:Name="PART_Popup" Placement="Bottom" Grid.ColumnSpan="2"
+                                   PlacementTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}"
+                                   AllowsTransparency="True" IsOpen="{TemplateBinding IsDropDownOpen}" Focusable="False">
+                                <Border Width="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}" Background="{DynamicResource Field}"
+                                        BorderBrush="{DynamicResource Edge}" BorderThickness="1" Padding="4" CornerRadius="7" Margin="0,3">
+                                    <ScrollViewer MaxHeight="{TemplateBinding MaxDropDownHeight}" CanContentScroll="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                        <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/>
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="PickerChrome" Property="BorderBrush" Value="{DynamicResource Blue}"/></Trigger>
+                            <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="PickerChrome" Property="BorderBrush" Value="{DynamicResource Blue}"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".65"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="AudioToggle" TargetType="ToggleButton">
+            <Setter Property="Height" Value="36"/>
+            <Setter Property="Width" Value="38"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="Face" Background="{DynamicResource Field}" BorderBrush="{DynamicResource Edge}"
+                                BorderThickness="1" CornerRadius="7">
+                            <Grid Width="20" Height="20">
+                                <ContentPresenter/>
+                                <Path x:Name="Slash" Data="M2,2 L18,18" Stroke="{TemplateBinding Foreground}"
+                                      StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource Blue}"/>
+                                <Setter TargetName="Face" Property="Background" Value="{DynamicResource Tint}"/>
+                                <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Blue}"/>
+                                <Setter TargetName="Slash" Property="Visibility" Value="Collapsed"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Ink}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Face" Property="BorderBrush" Value="#CE6F00"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Face" Property="Opacity" Value=".7"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Face" Property="Opacity" Value=".44"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="Transport" TargetType="Button" BasedOn="{StaticResource Flat}">
+            <Setter Property="MinWidth" Value="35"/>
+            <Setter Property="MinHeight" Value="36"/>
+            <Setter Property="Padding" Value="7,0"/>
+            <Setter Property="Margin" Value="2,0"/>
+            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource Tint}"/></Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="Tile" TargetType="Border">
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Background" Value="{DynamicResource TileFill}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="12"/>
+        </Style>
+        <Style x:Key="InspectorTab" TargetType="TabItem">
+            <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabItem">
+                        <Border x:Name="TabFace" BorderThickness="0,0,0,3" BorderBrush="Transparent" Background="Transparent" Padding="6,9,6,10">
+                            <ContentPresenter ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="TabFace" Property="BorderBrush" Value="{DynamicResource Blue}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource Blue}"/>
+                                <Setter Property="FontWeight" Value="SemiBold"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="TabFace" Property="Background" Value="{DynamicResource TileFill}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="TabFace" Property="Background" Value="{DynamicResource Tint}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+    <Grid Background="{DynamicResource Surface}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="54"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="14,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Image Source="Assets/SnapStep.png" Width="30" Height="30" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <TextBlock FontSize="16" FontWeight="SemiBold" Text="SnapStep" Margin="10,0,14,0"/>
+                    <StackPanel x:Name="ProjectTools" Orientation="Horizontal" Visibility="Collapsed">
+                    <Button x:Name="OpenProject" Click="OpenProjectClick" Style="{StaticResource Flat}" ToolTip="Open project (Ctrl+O)" AutomationProperties.Name="Open project">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE838;" Margin="0,0,7,0"/>
+                            <TextBlock Text="Open project"/>
+                        </StackPanel>
+                    </Button>
+                    <Border Width="1" Height="18" Margin="8,0" Background="{DynamicResource Line}"/>
+                    <Button x:Name="UndoButton" Click="UndoClick" Style="{StaticResource Transport}" AutomationProperties.Name="Undo" ToolTip="Undo saved edit (Ctrl+Z)">
+                        <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16" Text="&#xE7A7;"/>
+                    </Button>
+                    <Button x:Name="RedoButton" Click="RedoClick" Style="{StaticResource Transport}" AutomationProperties.Name="Redo" ToolTip="Redo saved edit (Ctrl+Y)">
+                        <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16" Text="&#xE7A6;"/>
+                    </Button>
+                    <Button x:Name="Revision" Style="{StaticResource Transport}" Click="HistoryClick"
+                            AutomationProperties.Name="Revision history" AutomationProperties.HelpText="{Binding ToolTip, RelativeSource={RelativeSource Self}}">
+                        <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16" Text="&#xE81C;"/>
+                    </Button>
+                    </StackPanel>
+                </StackPanel>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <StackPanel x:Name="ProjectActions" Orientation="Horizontal" Visibility="Collapsed">
+                    <Button x:Name="ExportProject" Click="ExportClick" Content="Export…" Margin="0,0,8,0" ToolTip="Export a replay, article, document or video"/>
+                    <Button x:Name="NewRecording" Style="{StaticResource Primary}" Content="●  New recording" Click="NewRecordingClick" AutomationProperties.Name="New recording"/>
+                    </StackPanel>
+                    <Button x:Name="Settings" Style="{StaticResource Flat}" Click="SettingsClick" ToolTip="Settings" AutomationProperties.Name="Settings" Margin="8,0,0,0">
+                        <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="18" Text="&#xE713;"/>
+                    </Button>
+                    <ContentControl x:Name="SettingsHost" Visibility="Collapsed">
+                        <TabControl x:Name="SettingsTabs" Style="{StaticResource SettingsNavigation}">
+                            <TabItem Header="Projects" Tag="&#xE8B7;">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                    <StackPanel Margin="24,20">
+                                        <TextBlock Text="Projects" Style="{StaticResource SettingsPage}"/>
+                                        <Border x:Name="CurrentProjectCard" Style="{StaticResource SettingsCard}" Visibility="Collapsed">
+                                            <StackPanel>
+                                                <TextBlock Text="Current project" Style="{StaticResource Small}"/>
+                                                <TextBlock x:Name="SettingsProjectName" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                                           TextWrapping="NoWrap" Margin="0,4,0,12"/>
+                                                <WrapPanel>
+                                                    <Button x:Name="RenameProject" Visibility="Collapsed" Content="Rename…" Click="RenameProjectClick"
+                                                            AutomationProperties.Name="Rename project" Margin="0,0,6,6"/>
+                                                    <Button x:Name="ShowProjectFile" Visibility="Collapsed" Content="Show in folder"
+                                                            Click="ShowProjectFileClick" Margin="0,0,6,6"/>
+                                                    <Button x:Name="SaveCopy" Visibility="Collapsed" Content="Save a copy…" Click="SaveCopyClick"
+                                                            AutomationProperties.Name="Save project copy" Margin="0,0,6,6"/>
+                                                    <Button x:Name="CloseProject" Visibility="Collapsed" Content="Close project"
+                                                            Click="CloseProjectClick" Margin="0,0,6,6"/>
+                                                </WrapPanel>
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Style="{StaticResource SettingsCard}">
+                                            <DockPanel>
+                                                <Button DockPanel.Dock="Right" Content="Open demo" Click="OpenGettingStartedClick"
+                                                        AutomationProperties.Name="Open demo project" Margin="12,0,0,0"/>
+                                                <TextBlock Text="Getting started with SnapStep" FontWeight="SemiBold"/>
+                                            </DockPanel>
+                                        </Border>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </TabItem>
+                            <TabItem Header="Playback" Tag="&#xE768;">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                    <StackPanel Margin="24,20">
+                                        <TextBlock Text="Playback" Style="{StaticResource SettingsPage}"/>
+                                        <Border Style="{StaticResource SettingsCard}">
+                                            <DockPanel>
+                                                <CheckBox x:Name="PlaybackSounds" DockPanel.Dock="Right" IsChecked="True"
+                                                          Click="PlaybackSoundsClick" Style="{StaticResource SettingsToggle}"
+                                                          AutomationProperties.Name="Action sounds" Margin="16,0,0,0"/>
+                                                <StackPanel>
+                                                    <TextBlock Text="Action sounds" FontWeight="SemiBold"/>
+                                                    <TextBlock Style="{StaticResource Small}" Margin="0,4,0,0"
+                                                               Text="Play sounds for clicks, typing, shortcuts, and completion."/>
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </Border>
+                                        <Border x:Name="SettingsMusicCard" Style="{StaticResource SettingsCard}" Visibility="Collapsed">
+                                            <local:MusicPicker x:Name="Music"/>
+                                        </Border>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </TabItem>
+                            <TabItem Header="Capture" Tag="&#xE722;">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                    <StackPanel Margin="24,20">
+                                        <TextBlock Text="Capture" Style="{StaticResource SettingsPage}"/>
+                                        <Border Style="{StaticResource SettingsCard}">
+                                            <DockPanel>
+                                                <CheckBox x:Name="LocalOcrEnabled" DockPanel.Dock="Right" IsChecked="True"
+                                                          Click="OcrChanged" Style="{StaticResource SettingsToggle}"
+                                                          AutomationProperties.Name="Local OCR suggestions" Margin="16,0,0,0"/>
+                                                <StackPanel>
+                                                    <TextBlock Text="Local OCR suggestions" FontWeight="SemiBold"/>
+                                                    <TextBlock Style="{StaticResource Small}" Margin="0,4,0,0"
+                                                               Text="Use saved screenshots to suggest missing labels and typing examples on this device."/>
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </Border>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </TabItem>
+                            <TabItem x:Name="McpTab" Header="MCP access" Tag="&#xE71B;">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                    <StackPanel x:Name="McpPanel" Margin="24,20">
+                                        <TextBlock Text="MCP access" Style="{StaticResource SettingsPage}"/>
+                                        <Border Style="{StaticResource SettingsCard}">
+                                            <StackPanel>
+                                                <TextBlock x:Name="McpStatus" FontWeight="SemiBold"/>
+                                                <TextBlock x:Name="McpDetails" Style="{StaticResource Small}" Margin="0,5,0,0"/>
+                                                <StackPanel x:Name="McpActions" Margin="0,12,0,0">
+                                                    <TextBlock Style="{StaticResource Small}"
+                                                               Text="The client can read saved guide text, including hidden steps, and may send it to a model. Screenshots and recorded input stay local."/>
+                                                    <ComboBox x:Name="GrantLevel" Margin="0,12" SelectedIndex="0"
+                                                              AutomationProperties.Name="MCP permission for this project">
+                                                        <ComboBoxItem Content="Direct edits with Undo"/>
+                                                        <ComboBoxItem Content="Review all edits"/>
+                                                        <ComboBoxItem Content="Direct timing and placement only"/>
+                                                    </ComboBox>
+                                                    <WrapPanel>
+                                                        <Button x:Name="GrantButton" Click="GrantClick" Content="Grant for 30 minutes"
+                                                                Style="{StaticResource Primary}" Margin="0,0,8,6"/>
+                                                        <Button x:Name="RevokeButton" Click="RevokeClick" Content="Revoke access" Margin="0,0,0,6"/>
+                                                    </WrapPanel>
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Style="{StaticResource SettingsCard}">
+                                            <StackPanel>
+                                                <TextBlock Text="Recent activity" FontWeight="SemiBold" Margin="0,0,0,5"/>
+                                                <TextBlock x:Name="Activity" Style="{StaticResource Small}" LineHeight="20"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </TabItem>
+                        </TabControl>
+                    </ContentControl>
+                </StackPanel>
+            </Grid>
+        </Border>
+        <Grid x:Name="HomeView" Grid.Row="1" Grid.RowSpan="2" Background="{DynamicResource Canvas}">
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Width="556" Margin="0,0,0,36">
+                <Border Width="78" Height="64" CornerRadius="14" Background="{DynamicResource Tint}" HorizontalAlignment="Center">
+                    <Grid Width="46" Height="36">
+                        <Rectangle Stroke="{DynamicResource Blue}" StrokeThickness="2.5" RadiusX="5" RadiusY="5" Margin="1,1,1,4"/>
+                        <Path Data="M 19,10 L 30,16.5 19,23 Z" Fill="{DynamicResource Blue}"/>
+                    </Grid>
+                </Border>
+                <TextBlock Text="Start a tutorial" FontSize="30" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,19,0,8"/>
+                <TextBlock Text="Record a new walkthrough or open a .snapstep file." FontSize="15" Foreground="{DynamicResource Muted}" HorizontalAlignment="Center"/>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,26,0,14">
+                    <Button x:Name="HomeRecord" Click="NewRecordingClick" Style="{StaticResource Primary}" Height="46" Width="166" AutomationProperties.Name="New recording" Content="●  New recording"/>
+                    <Button x:Name="HomeOpen" Click="OpenProjectClick" Margin="12,0,0,0" Height="46" Width="166" AutomationProperties.Name="Open project" ToolTip="Open a .snapstep file (Ctrl+O)">
+                        <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE838;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Margin="0,0,8,0"/><TextBlock Text="Open project"/></StackPanel>
+                    </Button>
+                </StackPanel>
+                <Button x:Name="OpenGettingStarted" Style="{StaticResource Flat}" HorizontalAlignment="Center"
+                        Click="OpenGettingStartedClick" Foreground="{DynamicResource Blue}" Content="Open demo project"/>
+                <Button x:Name="OpenOlderRecording" Style="{StaticResource Flat}" HorizontalAlignment="Center"
+                        Click="OpenOlderRecordingClick" Foreground="{DynamicResource Blue}" Content="Open older recording…"/>
+                <TextBlock x:Name="HomeNotice" TextAlignment="Center" Margin="12,20,12,0" Foreground="{DynamicResource Muted}" AutomationProperties.LiveSetting="Polite"/>
+            </StackPanel>
+        </Grid>
+        <Grid x:Name="EditorView" Grid.Row="1" Visibility="Collapsed">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="248" x:Name="NavigatorWidth"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="360" x:Name="InspectorWidth"/>
+            </Grid.ColumnDefinitions>
+            <DockPanel x:Name="StepList" Margin="12,20,12,14">
+                <StackPanel DockPanel.Dock="Top" Margin="8,0,8,12">
+                    <DockPanel>
+                        <Button x:Name="AddTitleCard" DockPanel.Dock="Right" Style="{StaticResource Flat}" FontSize="12"
+                                Foreground="{DynamicResource Blue}" Content="+ Title card" ToolTip="Add an opening title card"
+                                MinHeight="26" Padding="4,0" Click="AddTitleCardClick" Visibility="Collapsed"/>
+                        <TextBlock Text="Steps" Style="{StaticResource Heading}"/>
+                    </DockPanel>
+                    <TextBlock x:Name="ProjectName" TextTrimming="CharacterEllipsis" MaxHeight="48" Margin="0,5,0,0" Style="{StaticResource Small}"/>
+                </StackPanel>
+                <StackPanel x:Name="LocalProjectStatus" DockPanel.Dock="Bottom" Margin="8,10,8,0">
+                    <Separator Margin="0,0,0,10"/>
+                    <TextBlock x:Name="ProjectKind" Text="Synthetic tutorial" FontWeight="SemiBold"/>
+                    <TextBlock Text="Saved on this device" Style="{StaticResource Small}" Margin="0,4,0,0"/>
+                </StackPanel>
+                <ScrollViewer x:Name="StepScroll" Style="{StaticResource InsetVerticalScroll}">
+                    <StackPanel x:Name="Navigation"/>
+                </ScrollViewer>
+            </DockPanel>
+            <Grid Grid.Column="1" Background="{DynamicResource Canvas}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" MinHeight="60"/><RowDefinition Height="*"/><RowDefinition Height="54"/>
+                </Grid.RowDefinitions>
+                <DockPanel x:Name="StepHeader" Margin="22,0">
+                    <Button x:Name="EditImage" Content="Edit screenshot" DockPanel.Dock="Right" Click="EditImageClick" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                    <TextBlock x:Name="StepNumber" Style="{StaticResource Small}" Margin="0,0,12,0"/>
+                    <TextBlock x:Name="StepTitle" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+                </DockPanel>
+                <Viewbox x:Name="SampleView" Grid.Row="1" Margin="24,0">
+                    <Grid Width="804" Height="510" ClipToBounds="True">
+                    <Grid x:Name="SampleStage">
+                        <Border x:Name="SampleImage" Width="784" Height="440" CornerRadius="9" Background="White" TextElement.Foreground="#162035">
+                            <Border.Effect><DropShadowEffect Opacity=".13" BlurRadius="18" ShadowDepth="5"/></Border.Effect>
+                            <Grid>
+                                <Grid.RowDefinitions><RowDefinition Height="52"/><RowDefinition Height="*"/><RowDefinition Height="82"/></Grid.RowDefinitions>
+                                <Border Background="#112C48" CornerRadius="9,9,0,0" Padding="24,0">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="▦    IT Services" FontSize="16" Foreground="White" FontWeight="SemiBold"/>
+                                        <TextBlock Text="     |       Home       Configuration       Inventory" Foreground="#E4F0FF"/>
+                                    </StackPanel>
+                                </Border>
+                                <Grid Grid.Row="1" Background="#F3F7FC">
+                                    <TextBlock x:Name="Breadcrumb" VerticalAlignment="Top" Margin="44,16,0,0" Text="Configuration    ›    New configuration item" Foreground="#314C69"/>
+                                    <Border Margin="44,48,44,0" BorderThickness="1,1,1,0" BorderBrush="#C2D2E5" CornerRadius="8,8,0,0" Background="White">
+                                        <StackPanel>
+                                            <DockPanel Margin="20,14">
+                                                <TextBlock Text="Training" DockPanel.Dock="Right" Foreground="#52657B"/>
+                                                <TextBlock x:Name="FormTitle" Text="New configuration item" FontSize="17" FontWeight="SemiBold"/>
+                                            </DockPanel>
+                                            <Border Background="#DAE3F0" Height="1"/>
+                                            <UniformGrid x:Name="SampleFields" Columns="2" Rows="3" Margin="12,6"/>
+                                        </StackPanel>
+                                    </Border>
+                                </Grid>
+                                <Border Grid.Row="2" CornerRadius="0,0,9,9" Background="#F3F7FC">
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,54,0">
+                                        <TextBlock Text="Cancel" Margin="0,0,18,0"/>
+                                        <Border Background="#005FB8" Width="96" Height="36" CornerRadius="6">
+                                            <TextBlock x:Name="FormAction" Text="Save" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="White"/>
+                                        </Border>
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+                        </Border>
+                        <Canvas x:Name="SampleArt" ClipToBounds="True" IsHitTestVisible="False"/>
+                        <Canvas>
+                            <Border x:Name="Bubble" Background="{DynamicResource Surface}" Width="294" CornerRadius="9" Padding="15,12" BorderBrush="{DynamicResource Line}" BorderThickness="1">
+                                <Border.Effect><DropShadowEffect Opacity=".16" BlurRadius="18" ShadowDepth="4"/></Border.Effect>
+                                <StackPanel>
+                                    <TextBlock x:Name="BubbleHeader" FontSize="12" Foreground="{DynamicResource Purple}" FontWeight="SemiBold"/>
+                                    <TextBlock x:Name="BubbleText" Margin="0,6,0,0" FontSize="15" TextTrimming="CharacterEllipsis" MaxHeight="120"/>
+                                </StackPanel>
+                            </Border>
+                        </Canvas>
+                        <Canvas x:Name="SampleOverlay" Background="Transparent" MouseLeftButtonDown="CanvasPointClick" ClipToBounds="True"/>
+                        <Canvas x:Name="SampleTextLayer"/>
+                    </Grid>
+                    </Grid>
+                </Viewbox>
+                <Grid x:Name="RecordedView" Grid.Row="1" Margin="18,8" Visibility="Collapsed">
+                    <Viewbox Stretch="Uniform">
+                        <Grid Width="900" Height="560" ClipToBounds="True">
+                        <Grid x:Name="RecordedStage">
+                            <Canvas x:Name="RecordedCanvas" Background="{DynamicResource Surface}" ClipToBounds="True"/>
+                            <Canvas x:Name="RecordingOverlay" Background="Transparent" MouseLeftButtonDown="CanvasPointClick" ClipToBounds="True"/>
+                            <Canvas x:Name="RecordedTextLayer"/>
+                        </Grid>
+                        </Grid>
+                    </Viewbox>
+                </Grid>
+                <Grid x:Name="CanvasEditor" Grid.Row="1" Margin="18,8" Visibility="Collapsed" Background="{DynamicResource Canvas}"/>
+                <Border x:Name="DrawingToolbar" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"
+                        Margin="10,6" Padding="5" CornerRadius="10" Background="{DynamicResource Surface}" BorderThickness="1" BorderBrush="{DynamicResource Edge}">
+                    <Border.Effect><DropShadowEffect BlurRadius="12" Opacity=".14" ShadowDepth="2"/></Border.Effect>
+                </Border>
+                <DockPanel Grid.Row="2" Margin="22,0">
+                    <TextBlock x:Name="Source" Style="{StaticResource Small}"/>
+                </DockPanel>
+            </Grid>
+            <Grid x:Name="Inspector" Grid.Column="2" Margin="18,16,16,14">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <StackPanel Margin="0,0,0,9">
+                    <TabControl x:Name="InspectorTabs" SelectionChanged="InspectorChanged" AutomationProperties.Name="Step editor">
+                        <TabControl.Template>
+                            <ControlTemplate TargetType="TabControl">
+                                <UniformGrid Rows="1" IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                            </ControlTemplate>
+                        </TabControl.Template>
+                        <TabItem x:Name="Guided" Header="Guided" Style="{StaticResource InspectorTab}"/>
+                        <TabItem x:Name="AssistantTab" Header="Assistant" Style="{StaticResource InspectorTab}"/>
+                    </TabControl>
+                    <StackPanel x:Name="ChatHeader" Visibility="Collapsed" Margin="0,8,0,0">
+                        <Expander x:Name="ConnectionOptions" Header="ChatGPT" Foreground="{DynamicResource Ink}"
+                                  Style="{StaticResource ChatExpander}" AutomationProperties.Name="Assistant connection">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="214">
+                                <StackPanel x:Name="AccountControls">
+                                    <TextBlock Style="{StaticResource Label}" Text="Provider" Margin="0,0,0,5"/>
+                                    <ComboBox x:Name="Providers" AutomationProperties.Name="Assistant provider" Margin="0,0,0,10">
+                                        <ComboBoxItem Content="ChatGPT"/>
+                                        <ComboBoxItem Content="Gemini"/>
+                                        <ComboBoxItem Content="Claude"/>
+                                    </ComboBox>
+                                    <StackPanel x:Name="ExternalProviderControls" Visibility="Collapsed">
+                                        <TextBlock x:Name="ProviderSetup" Style="{StaticResource Small}" Margin="0,0,0,8"/>
+                                        <TextBlock Style="{StaticResource Label}" Text="Preferred model" Margin="0,0,0,5"/>
+                                        <ComboBox x:Name="ExternalModel" SelectedValuePath="Slug" TextSearch.TextPath="DisplayName"
+                                                  AutomationProperties.Name="Preferred model">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding DisplayName}" Foreground="{DynamicResource Ink}"
+                                                               TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                        <TextBlock Text="Model availability depends on your plan." Style="{StaticResource Small}" Margin="0,5,0,8"/>
+                                        <WrapPanel>
+                                            <Button Click="CopyProviderLaunchClick" Content="Copy launch command" Margin="0,0,6,6"/>
+                                            <Button Click="ProviderHelpClick" Content="Setup guide" Margin="0,0,0,6"/>
+                                        </WrapPanel>
+                                        <TextBlock Style="{StaticResource Small}" Margin="0,0,0,10"
+                                                   Text="Close SnapStep and run the command in PowerShell. Open your guide in the client’s SnapStep window, then grant access under Settings → MCP."/>
+                                    </StackPanel>
+                                    <StackPanel x:Name="ChatGptControls">
+                                    <Button x:Name="Connect" Background="#171A20" Foreground="White" BorderBrush="#171A20" Content="Continue with ChatGPT" Click="SignInClick" MinHeight="40"/>
+                                    <TextBlock x:Name="OfflineHint" Style="{StaticResource Small}" Margin="0,7,0,6"/>
+                                    <StackPanel x:Name="ConnectedControls" Visibility="Collapsed">
+                                        <TextBlock x:Name="AccountName" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Style="{StaticResource Small}"/>
+                                        <TextBlock x:Name="ModelStatus" Visibility="Collapsed" Style="{StaticResource Small}" Margin="0,6,0,0" AutomationProperties.LiveSetting="Polite"/>
+                                        <Button x:Name="RetryModels" Click="SignInClick" Visibility="Collapsed" Margin="0,8,0,0" Content="Retry loading models"/>
+                                        <ComboBox x:Name="Models" TextSearch.TextPath="DisplayName" Margin="0,8,0,0" AutomationProperties.Name="ChatGPT model">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding DisplayName}" Foreground="{DynamicResource Ink}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                        <WrapPanel>
+                                            <Button Content="Manage usage" Click="UsageClick" Foreground="{DynamicResource Blue}" Style="{StaticResource Flat}"/>
+                                            <Button x:Name="SignOut" Content="Sign out" Click="SignOutClick" Style="{StaticResource Flat}"/>
+                                        </WrapPanel>
+                                    </StackPanel>
+                                    </StackPanel>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </Expander>
+                        <Border Background="{DynamicResource TileFill}" CornerRadius="6" Padding="9,6" Margin="0,6,0,0">
+                            <DockPanel>
+                                <TextBlock Text="&#xE8A5;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                           Foreground="{DynamicResource Blue}" Margin="0,0,7,0"/>
+                                <TextBlock x:Name="AssistantIntro" Text="Current step" Style="{StaticResource Small}"
+                                           TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                            </DockPanel>
+                        </Border>
+                    </StackPanel>
+                </StackPanel>
+                <ScrollViewer x:Name="PaneScroll" Grid.Row="1" Style="{StaticResource InsetVerticalScroll}">
+                    <StackPanel Margin="0,0,4,0">
+                        <StackPanel x:Name="Properties" Visibility="Collapsed">
+                            <Border x:Name="OcrPanel" Style="{StaticResource Tile}" Visibility="Collapsed" Margin="0,0,0,10">
+                                <StackPanel>
+                                    <TextBlock Text="Local OCR" Foreground="{DynamicResource Blue}" FontWeight="SemiBold"/>
+                                    <TextBlock x:Name="OcrResult" Margin="0,5,0,0" FontSize="13" AutomationProperties.LiveSetting="Polite"/>
+                                    <Button x:Name="UseOcr" Content="Use suggestion" Click="UseOcrClick" Visibility="Collapsed"
+                                            HorizontalAlignment="Left" Margin="0,8,0,0"/>
+                                </StackPanel>
+                            </Border>
+                            <TextBlock x:Name="TitleLabel" Style="{StaticResource Label}" Text="Step title"/>
+                            <TextBox x:Name="TitleInput" AutomationProperties.Name="Step title"/>
+                            <TextBlock x:Name="InstructionLabel" Style="{StaticResource Label}" Text="On-screen instruction"/>
+                            <TextBox x:Name="Instruction" MinHeight="76" MaxHeight="150" AcceptsReturn="True" AutomationProperties.Name="Instruction"
+                                     ToolTip="Edit here or click the instruction on the canvas. Save changes keeps both in sync."/>
+                            <StackPanel x:Name="DesignPanel" Visibility="Collapsed">
+                                <TextBlock Style="{StaticResource Label}" Text="Title background"/>
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Click="ImportTitlePhoto" Margin="6,0,0,0" Content="Import image…"/>
+                                    <TextBox x:Name="CoverColors" MaxLength="15" TextChanged="CoverChanged" AutomationProperties.Name="Title background"/>
+                                </DockPanel>
+                                <TextBlock Style="{StaticResource Small}" Margin="0,4,0,0" Text="Default, #123456 or #123456|#456789 for a gradient"/>
+                                <TextBlock Style="{StaticResource Label}" Text="Illustration"/>
+                                <ComboBox x:Name="CoverArt" SelectionChanged="CoverChanged" AutomationProperties.Name="Title illustration"/>
+                                <TextBlock Style="{StaticResource Label}" Text="Label above title"/>
+                                <TextBox x:Name="CoverBadge" MaxLength="32" TextChanged="CoverChanged" AutomationProperties.Name="Label above title"/>
+                                <Button Click="ResetTitleDesign" Content="Reset design" Style="{StaticResource Flat}" HorizontalAlignment="Left" Foreground="{DynamicResource Blue}"/>
+                            </StackPanel>
+                            <StackPanel x:Name="CueEditor">
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,6,0">
+                                        <TextBlock Style="{StaticResource Label}" Text="Action"/>
+                                        <ComboBox x:Name="ActionKind" AutomationProperties.Name="Demonstrated action"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock Style="{StaticResource Label}" Text="Mouse path"/>
+                                        <ComboBox x:Name="MotionKind" AutomationProperties.Name="Mouse path"/>
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock x:Name="CueCaption" Style="{StaticResource Label}" Text="Example text"/>
+                                <TextBox x:Name="CueInput" MaxLength="320" MinHeight="38" AcceptsReturn="True" MaxHeight="100" AutomationProperties.Name="Keyboard input"/>
+                                <TextBlock x:Name="CueHint" Style="{StaticResource Small}" Margin="0,5,0,0"/>
+                                <TextBlock Text="Drag points on the canvas or enter X and Y" Style="{StaticResource Label}"/>
+                                <Grid x:Name="TargetRow" Margin="0,7,0,0">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="72"/><ColumnDefinition Width="72"/></Grid.ColumnDefinitions>
+                                    <Button x:Name="PickTarget" Click="PickPointClick" Tag="Target" FontSize="12" Content="Target" Padding="5,3" Margin="0,0,6,0" ToolTip="Choose target on the canvas"/>
+                                    <TextBox Grid.Column="1" x:Name="TargetX" AutomationProperties.Name="Target X" MaxLength="5" Padding="5" Margin="0,0,6,0"/>
+                                    <TextBox Grid.Column="2" x:Name="TargetY" AutomationProperties.Name="Target Y" MaxLength="5" Padding="5"/>
+                                </Grid>
+                                <Grid x:Name="EndRow" Margin="0,7,0,0">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="72"/><ColumnDefinition Width="72"/></Grid.ColumnDefinitions>
+                                    <Button x:Name="PickEnd" Click="PickPointClick" Tag="End" FontSize="12" Content="End point" Padding="5,3" Margin="0,0,6,0" ToolTip="Choose end point on the canvas"/>
+                                    <TextBox Grid.Column="1" x:Name="EndX" AutomationProperties.Name="End point X" MaxLength="5" Padding="5" Margin="0,0,6,0"/>
+                                    <TextBox Grid.Column="2" x:Name="EndY" AutomationProperties.Name="End point Y" MaxLength="5" Padding="5"/>
+                                </Grid>
+                                <Grid x:Name="BendRow" Margin="0,7,0,0">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="72"/><ColumnDefinition Width="72"/></Grid.ColumnDefinitions>
+                                    <Button x:Name="PickBend" Click="PickPointClick" Tag="Bend" FontSize="12" Content="Via point" Padding="5,3" Margin="0,0,6,0" ToolTip="Choose via point on the canvas"/>
+                                    <TextBox Grid.Column="1" x:Name="BendX" AutomationProperties.Name="Via point X" MaxLength="5" Padding="5" Margin="0,0,6,0"/>
+                                    <TextBox Grid.Column="2" x:Name="BendY" AutomationProperties.Name="Via point Y" MaxLength="5" Padding="5"/>
+                                </Grid>
+                                <DockPanel Margin="0,5,0,0">
+                                    <Button Content="Reset action" Click="ResetCueClick" Style="{StaticResource Flat}" FontSize="12" Foreground="{DynamicResource Blue}" DockPanel.Dock="Right"/>
+                                    <TextBlock x:Name="FrameLabel" Style="{StaticResource Small}"/>
+                                </DockPanel>
+                            </StackPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="110"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,8,0">
+                                    <TextBlock Style="{StaticResource Label}" Text="Seconds"/>
+                                    <TextBox x:Name="Seconds" MaxLength="3" AutomationProperties.Name="Duration in seconds"/>
+                                </StackPanel>
+                                <StackPanel x:Name="PositionPanel" Grid.Column="1">
+                                    <TextBlock Style="{StaticResource Label}" Text="Callout position"/>
+                                    <ComboBox x:Name="Position" AutomationProperties.Name="Callout position"/>
+                                </StackPanel>
+                            </Grid>
+                            <CheckBox x:Name="HideStep" Content="Hide this step in preview" Margin="0,14,0,14"/>
+                            <Expander x:Name="NarrationSection" Style="{StaticResource ChatExpander}" AutomationProperties.Name="Narration">
+                                <Expander.Header>
+                                    <DockPanel>
+                                        <TextBlock x:Name="NarrationSource" DockPanel.Dock="Right" Style="{StaticResource Small}" Margin="8,0,0,0" Text="Automatic"/>
+                                        <TextBlock x:Name="NarrationTitle" Text="Narration" FontWeight="SemiBold" Foreground="{DynamicResource Ink}"/>
+                                    </DockPanel>
+                                </Expander.Header>
+                                <StackPanel>
+                                    <TextBlock x:Name="AutoNarration" Style="{StaticResource Small}" Margin="0,0,0,7"/>
+                                    <Grid>
+                                        <TextBox x:Name="Narration" MinHeight="70" MaxHeight="140" AcceptsReturn="True"
+                                                 VerticalContentAlignment="Top" AutomationProperties.Name="Custom narration" TextChanged="NarrationChanged"/>
+                                        <TextBlock x:Name="NarrationHint" Text="Enter custom narration…" Style="{StaticResource Small}"
+                                                   IsHitTestVisible="False" VerticalAlignment="Top" Margin="9,8,9,0"/>
+                                    </Grid>
+                                    <Button x:Name="ResetNarration" Content="Use automatic narration" Click="AutoNarrationClick" Style="{StaticResource Flat}"
+                                            HorizontalAlignment="Left" Margin="-9,2,0,0" Foreground="{DynamicResource Blue}" FontSize="12" Visibility="Collapsed"/>
+                                </StackPanel>
+                            </Expander>
+                            <Border Style="{StaticResource ChatBubble}" Margin="0,8,0,6">
+                                <DockPanel>
+                                    <Button x:Name="QuestionButton" DockPanel.Dock="Right" Content="Add question…" ToolTip="Add or edit a question after this step"
+                                            Click="QuestionClick" Padding="9,4" MinHeight="30" Margin="7,0,0,0"/>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="Knowledge check" FontWeight="SemiBold"/>
+                                        <TextBlock x:Name="QuestionSummary" Style="{StaticResource Small}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                                   Margin="0,2,0,0" Visibility="Collapsed"/>
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                        </StackPanel>
+                        <StackPanel x:Name="AssistantPanel" Visibility="Collapsed">
+                            <Border x:Name="ChatWelcome" Style="{StaticResource ChatBubble}" Margin="0,2,16,10">
+                                <StackPanel>
+                                    <TextBlock Text="SnapStep Assistant" Style="{StaticResource Small}" FontWeight="SemiBold"/>
+                                    <TextBlock x:Name="WelcomeText" Margin="0,4,0,0"
+                                               Text="What would you like to change in this tutorial?"/>
+                                    <Button x:Name="WelcomeSetup" Click="WelcomeSetupClick" Visibility="Collapsed"
+                                            Style="{StaticResource Flat}" Foreground="{DynamicResource Blue}"
+                                            HorizontalAlignment="Left" Margin="-9,4,0,0" Content="Connection settings"/>
+                                </StackPanel>
+                            </Border>
+                            <StackPanel x:Name="Examples" Margin="0,0,0,8">
+                                <TextBlock Text="Quick edits" Style="{StaticResource Small}" Margin="0,0,0,5"/>
+                                <WrapPanel>
+                                    <Button Click="ExampleDuration" Content="Set to 6 seconds" Margin="0,0,6,6"/>
+                                    <Button x:Name="PositionExample" Click="ExamplePosition" Content="Move callout" Margin="0,0,6,6"/>
+                                    <Button x:Name="DesignExample" Click="ExampleDesign" Content="Try a new design" Margin="0,0,6,6"/>
+                                </WrapPanel>
+                            </StackPanel>
+                            <StackPanel x:Name="ChatMessages" AutomationProperties.LiveSetting="Polite"/>
+                            <Border x:Name="ChatWaiting" Style="{StaticResource ChatBubble}" Visibility="Collapsed" Margin="0,0,16,10">
+                                <TextBlock Text="Waiting for ChatGPT…" Style="{StaticResource Small}" AutomationProperties.LiveSetting="Polite"/>
+                            </Border>
+                            <StackPanel x:Name="ReviewPanel" Visibility="Collapsed">
+                                <Border Style="{StaticResource ChatBubble}" Margin="0,0,16,10">
+                                    <StackPanel>
+                                        <TextBlock x:Name="ProposalTitle" FontWeight="SemiBold" Text="Suggested changes"/>
+                                        <TextBlock x:Name="ProposalNote" Margin="0,5,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                                <StackPanel x:Name="Differences"/>
+                                <WrapPanel>
+                                    <Button x:Name="ApplyButton" Click="ApplyClick" Style="{StaticResource Primary}" Content="Apply changes"/>
+                                    <Button Click="DismissClick" Content="Dismiss" Margin="8,0,0,0"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+                <StackPanel Grid.Row="2">
+                    <Border x:Name="GuidedActions" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="0,8,0,0">
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <Button x:Name="SaveButton" Content="Save changes" Style="{StaticResource Primary}" Click="SaveClick"/>
+                            <Button x:Name="AskAssistant" Grid.Column="1" Content="Ask assistant" Margin="8,0,0,0" Click="AssistantClick"/>
+                        </Grid>
+                    </Border>
+                    <Button x:Name="CancelRequest" Click="CancelClick" Content="Cancel request" Visibility="Collapsed" Margin="0,6,0,0"/>
+                    <Border Style="{StaticResource Tile}" Margin="0,10,0,0" x:Name="NoticeBox">
+                        <TextBlock x:Name="Notice" AutomationProperties.LiveSetting="Polite" FontSize="13" Foreground="{DynamicResource NoticeInk}" Text="Ready for local edits."/>
+                    </Border>
+                    <Border x:Name="ChatFooter" Style="{StaticResource ChatBubble}" Visibility="Collapsed" Margin="0,8,0,0">
+                        <StackPanel>
+                            <StackPanel x:Name="Composer">
+                                <Grid>
+                                    <TextBox x:Name="Prompt" MinHeight="58" MaxHeight="110" PreviewKeyDown="ComposerKeyDown" AcceptsReturn="True" MaxLength="1000" AutomationProperties.Name="Assistant message" VerticalContentAlignment="Top"/>
+                                    <TextBlock x:Name="PromptHint" IsHitTestVisible="False" Margin="10,9" Text="Make this clearer for new staff…">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock" BasedOn="{StaticResource Small}">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Setter Property="VerticalAlignment" Value="Top"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Text, ElementName=Prompt}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Grid>
+                                <Expander x:Name="ChatScope" Header="Request context" Style="{StaticResource ChatExpander}" Margin="0,7,0,0">
+                                  <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="155">
+                                    <StackPanel Margin="4,0,4,4">
+                                        <CheckBox x:Name="AllSteps" Content="Include all steps" Margin="0,12,0,8"/>
+                                        <StackPanel x:Name="TranscriptPanel" Visibility="Collapsed" Margin="0,0,0,8">
+                                            <CheckBox x:Name="IncludeTranscript" Content="Send transcript with this request"
+                                                      Checked="TranscriptScopeChanged" Unchecked="TranscriptScopeChanged"/>
+                                            <Button x:Name="EditTranscript" Style="{StaticResource Flat}" HorizontalAlignment="Left"
+                                                    Click="EditTranscriptClick" Content="Review or edit transcript…"/>
+                                        </StackPanel>
+                                        <CheckBox x:Name="IncludeActions" Content="Allow mouse and keyboard edits"/>
+                                        <CheckBox x:Name="IncludeScreens" Content="Edit screenshots and annotations" Margin="0,8,0,0"/>
+                                        <TextBlock x:Name="ScopeHint" Style="{StaticResource Small}" Margin="0,4,0,8"/>
+                                        <TextBlock Text="Use approved content only. Leave out names, credentials and sensitive information." Style="{StaticResource Small}" Margin="0,0,0,4"/>
+                                    </StackPanel>
+                                  </ScrollViewer>
+                                </Expander>
+                            </StackPanel>
+                            <StackPanel x:Name="RequestActions" Margin="0,6,0,0">
+                                <TextBlock x:Name="RequestScope" Style="{StaticResource Small}" Margin="0,0,0,6"/>
+                                <Grid x:Name="RequestButtons">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/><ColumnDefinition Width="40"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Border Grid.ColumnSpan="2" Background="{DynamicResource AccentFill}" CornerRadius="6">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Style.Triggers>
+                                                    <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0"/></Trigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                    </Border>
+                                    <Button x:Name="Send" Click="SendClick" PreviewKeyDown="RequestKeyDown" Style="{StaticResource Primary}"
+                                            BorderBrush="Transparent" Content="Send request"/>
+                                    <Button Grid.Column="1" x:Name="RequestOptions" Click="RequestOptionsClick" Style="{StaticResource Primary}"
+                                            BorderBrush="Transparent" Padding="0" ToolTip="Choose how to send" AutomationProperties.Name="Choose request action">
+                                        <Path Stroke="White" StrokeThickness="1.8" StrokeLineJoin="Round" Data="M0,0 L5,5 10,0"/>
+                                        <Button.ContextMenu>
+                                            <ContextMenu x:Name="RequestMenu" Placement="Top">
+                                                <MenuItem x:Name="SendDirect" Header="Send request" IsCheckable="True" Click="RequestModeClick"
+                                                          ToolTip="Send the selected content immediately when you click Send request."/>
+                                                <MenuItem x:Name="ReviewFirst" Header="Review request" IsCheckable="True" Click="RequestModeClick"
+                                                          ToolTip="Inspect the outgoing request before deciding whether to send."/>
+                                            </ContextMenu>
+                                        </Button.ContextMenu>
+                                    </Button>
+                                    <Border Grid.Column="1" HorizontalAlignment="Left" Width="1" Margin="0,7" Background="#80FFFFFF" IsHitTestVisible="False"/>
+                                </Grid>
+                            </StackPanel>
+                            <StackPanel x:Name="ExternalRequestActions" Visibility="Collapsed" Margin="0,8,0,0">
+                                <DockPanel>
+                                    <Button x:Name="CopyMessage" DockPanel.Dock="Right" Click="CopyMessageClick" Content="Copy message"
+                                            IsEnabled="False" Style="{StaticResource Primary}" Margin="8,0,0,0"/>
+                                    <TextBlock x:Name="ExternalDelivery" Style="{StaticResource Small}"/>
+                                </DockPanel>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Grid>
+            <DockPanel x:Name="AnnotationInspector" Grid.Column="2" Visibility="Collapsed" Margin="16,14"/>
+        </Grid>
+        <Border x:Name="PlayerView" Visibility="Collapsed" Grid.Row="2" Background="{DynamicResource Surface}"
+                BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="12,2,12,8">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <local:StepScrubber x:Name="Seek" Height="108" Cursor="Hand" Minimum="0" Maximum="1" SmallChange=".25" LargeChange="2" IsMoveToPointEnabled="True"
+                        Foreground="{DynamicResource Blue}" ValueChanged="SeekChanged" VerticalAlignment="Center" AutomationProperties.Name="Preview position in seconds">
+                    <Slider.Template>
+                        <ControlTemplate TargetType="Slider">
+                            <Grid Background="Transparent">
+                                <Track x:Name="PART_Track" VerticalAlignment="Stretch" Margin="0,2" Focusable="False"
+                                       Value="{Binding Indicator, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}">
+                                    <Track.DecreaseRepeatButton>
+                                        <RepeatButton Command="Slider.DecreaseLarge" Focusable="False">
+                                            <RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate></RepeatButton.Template>
+                                        </RepeatButton>
+                                    </Track.DecreaseRepeatButton>
+                                    <Track.Thumb>
+                                        <Thumb Width="16" Cursor="Hand">
+                                            <Thumb.Template>
+                                                <ControlTemplate TargetType="Thumb">
+                                                    <Grid>
+                                                        <Grid.Effect>
+                                                            <DropShadowEffect Color="#42A5FF" ShadowDepth="0" BlurRadius="10" Opacity=".7"/>
+                                                        </Grid.Effect>
+                                                        <Border Width="4" Background="{DynamicResource Ink}" BorderBrush="{DynamicResource Surface}" BorderThickness="1" CornerRadius="2"/>
+                                                        <Ellipse Height="11" Width="11" VerticalAlignment="Top" Fill="{DynamicResource Ink}" StrokeThickness="1.5" Stroke="{DynamicResource Surface}"/>
+                                                    </Grid>
+                                                </ControlTemplate>
+                                            </Thumb.Template>
+                                        </Thumb>
+                                    </Track.Thumb>
+                                    <Track.IncreaseRepeatButton>
+                                        <RepeatButton Command="Slider.IncreaseLarge" Focusable="False">
+                                            <RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate></RepeatButton.Template>
+                                        </RepeatButton>
+                                    </Track.IncreaseRepeatButton>
+                                </Track>
+                            </Grid>
+                        </ControlTemplate>
+                    </Slider.Template>
+                </local:StepScrubber>
+                <Popup x:Name="ScrubPreview" PlacementTarget="{Binding ElementName=Seek}" Placement="Relative"
+                       IsHitTestVisible="False" AllowsTransparency="True" StaysOpen="True">
+                    <Border Width="232" Height="160" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Edge}"
+                            BorderThickness="1" CornerRadius="8" Padding="8">
+                        <Grid>
+                            <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="24"/></Grid.RowDefinitions>
+                            <Border Background="{DynamicResource Canvas}" CornerRadius="4">
+                                <Grid>
+                                    <TextBlock x:Name="ScrubEmpty" Text="No screenshot for this step" Style="{StaticResource Small}"
+                                               HorizontalAlignment="Center"/>
+                                    <Image x:Name="ScrubImage" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                </Grid>
+                            </Border>
+                            <TextBlock x:Name="ScrubCaption" Grid.Row="1" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                       FontSize="12" Foreground="{DynamicResource Ink}" FontWeight="SemiBold"/>
+                        </Grid>
+                    </Border>
+                </Popup>
+                <Grid Grid.Row="1" Margin="6,2,6,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="RestartButton" Click="RestartClick" Style="{StaticResource Transport}" ToolTip="Play from the beginning" AutomationProperties.Name="Restart preview">
+                            <Path Stroke="{DynamicResource Ink}" StrokeThickness="1.7" Data="M 2,8 A 8,8 0 1 1 4,14 M 2,2 L 2,8 8,8" StrokeLineJoin="Round"/>
+                        </Button>
+                        <TextBlock x:Name="TimeLabel" FontFamily="Cascadia Mono, Consolas" FontSize="14" FontWeight="SemiBold" Margin="8,0,16,0"/>
+                        <TextBlock x:Name="VoiceDisclosure" FontSize="12" Foreground="{DynamicResource Muted}"/>
+                        <TextBlock x:Name="PlayerStatus" Foreground="{DynamicResource Blue}" FontSize="12" Margin="10,0,0,0" AutomationProperties.LiveSetting="Polite"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="PreviousButton" Click="PreviousClick" Style="{StaticResource Transport}" ToolTip="Previous visible step" AutomationProperties.Name="Previous step">
+                            <Path Fill="{DynamicResource Ink}" Data="M0 0 H2 V14 H0 Z M4 7 L14 0 V14 Z"/>
+                        </Button>
+                        <Button x:Name="PlayButton" Click="PreviewClick" Style="{StaticResource Primary}" Height="42" Width="50" Padding="0" Margin="5,0"
+                                AutomationProperties.Name="Play or pause preview" ToolTip="Play or pause">
+                            <Path x:Name="PlayIcon" Fill="White" Data="M0 0 L14 8 0 16 Z"/>
+                        </Button>
+                        <Button x:Name="NextButton" Click="NextClick" Style="{StaticResource Transport}" ToolTip="Next visible step" AutomationProperties.Name="Next step">
+                            <Path Fill="{DynamicResource Ink}" Data="M0 0 L10 7 0 14 Z M12 0 H14 V14 H12 Z"/>
+                        </Button>
+                    </StackPanel>
+                    <ComboBox x:Name="Speed" Grid.Column="2" Width="82" Margin="10,0,0,0" HorizontalAlignment="Left"
+                              AutomationProperties.Name="Playback speed" ToolTip="Playback speed" VerticalAlignment="Center"/>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <ToggleButton x:Name="Narrate" Style="{StaticResource AudioToggle}" AutomationProperties.Name="Voice narration"
+                                      Checked="NarrationToggled" Unchecked="NarrationToggled">
+                            <Path Stroke="{Binding Foreground, ElementName=Narrate}" StrokeThickness="1.65" StrokeLineJoin="Round"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                  Data="M10.5 6 A3.5 3.5 0 1 1 3.5 6 A3.5 3.5 0 1 1 10.5 6 Z M1.25 17.5 V16 C1.25 11.3 12.75 11.3 12.75 16 V17.5 H1.25 Z M14 5.25 Q16.6 8 14 10.75 M16.5 2.75 Q21.5 8 16.5 13.25"/>
+                        </ToggleButton>
+                        <ToggleButton x:Name="MusicToggle" Style="{StaticResource AudioToggle}" Margin="8,0,0,0"
+                                      AutomationProperties.Name="Background music" Checked="MusicToggled" Unchecked="MusicToggled">
+                            <Path Fill="{Binding Foreground, ElementName=MusicToggle}"
+                                  Data="M6,4 L17,2 V13 A3.4,2.7 0 1 1 15,10.5 V6 L8,7.3 V15 A3.4,2.7 0 1 1 6,12.5 Z"/>
+                        </ToggleButton>
+                        <Button x:Name="MasterVolume" Margin="8,0,0,0" Width="38" Height="36" Padding="0"
+                                AutomationProperties.Name="Master volume" ToolTip="Master volume and audio levels">
+                            <TextBlock x:Name="MasterVolumeIcon" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                       FontSize="17" Text="&#xE767;"/>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

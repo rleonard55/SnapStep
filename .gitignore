@@ -1,0 +1,22 @@
+**/bin/
+**/obj/
+.vs/
+*.user
+*.suo
+TestResults/
+artifacts/
+debug.log
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+*.pem
+*.key
+credentials.enc
+/exports/
+/design/figma/
+/src/SnapStep.Studio/Assets/Sounds/
+*.snapstep
+!/src/SnapStep.Studio/Assets/Guides/Getting started with SnapStep.snapstep
+.snapstep-*.tmp
