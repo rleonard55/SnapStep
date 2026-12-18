@@ -23,6 +23,7 @@ public sealed class LocalProfile : IDisposable
     }
 
     internal string ProjectsDirectory => Path.Combine(directory, "Projects");
+    internal string UpdatesDirectory => Path.Combine(directory, "Updates");
     internal string AssistantWorkspaces => Path.Combine(directory, "AssistantClients");
     internal string NarrationDirectory(Guid? id) => Path.Combine(directory, "Narration", id?.ToString("N") ?? "sample");
     internal EdgeVoice? ReadVoice() => Read<EdgeVoice>("edge-voice", 4096);

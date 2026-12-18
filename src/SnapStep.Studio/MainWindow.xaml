@@ -502,6 +502,7 @@
                     <Button x:Name="ExportProject" Click="ExportClick" Content="Export…" Margin="0,0,8,0" ToolTip="Export a replay, article, document or video"/>
                     <Button x:Name="NewRecording" Style="{StaticResource Primary}" Content="●  New recording" Click="NewRecordingClick" AutomationProperties.Name="New recording"/>
                     </StackPanel>
+                    <Button x:Name="UpdateAvailable" Visibility="Collapsed" Content="Update available" Click="OpenUpdatesClick" Margin="8,0,0,0"/>
                     <Button x:Name="Settings" Style="{StaticResource Flat}" Click="SettingsClick" ToolTip="Settings" AutomationProperties.Name="Settings" Margin="8,0,0,0">
                         <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="18" Text="&#xE713;"/>
                     </Button>
@@ -608,6 +609,26 @@
                                             <StackPanel>
                                                 <TextBlock Text="Recent activity" FontWeight="SemiBold" Margin="0,0,0,5"/>
                                                 <TextBlock x:Name="Activity" Style="{StaticResource Small}" LineHeight="20"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </TabItem>
+                            <TabItem x:Name="UpdatesTab" Header="Updates" Tag="&#xE895;">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                    <StackPanel Margin="24,20">
+                                        <TextBlock Text="Updates" Style="{StaticResource SettingsPage}"/>
+                                        <Border Style="{StaticResource SettingsCard}">
+                                            <StackPanel>
+                                                <TextBlock x:Name="InstalledVersion" FontWeight="SemiBold"/>
+                                                <TextBlock x:Name="UpdateStatus" Text="SnapStep checks for stable releases when it opens."
+                                                           Style="{StaticResource Small}" Margin="0,6,0,12"
+                                                           AutomationProperties.LiveSetting="Polite"/>
+                                                <WrapPanel>
+                                                    <Button x:Name="CheckUpdate" Content="Check for updates" Click="CheckUpdateClick" Margin="0,0,8,6"/>
+                                                    <Button x:Name="InstallUpdate" Content="Download and install" Style="{StaticResource Primary}"
+                                                            Click="InstallUpdateClick" Visibility="Collapsed" Margin="0,0,0,6"/>
+                                                </WrapPanel>
                                             </StackPanel>
                                         </Border>
                                     </StackPanel>

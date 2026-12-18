@@ -4,6 +4,8 @@ Download the [Windows x64 installer from GitHub Releases](https://github.com/rle
 
 The editor follows the Windows app theme and starts with no project open. Choose **Open demo project** on the home screen to see a walkthrough captured in SnapStep. Press **Play** to watch it or edit your local copy to practice. The demo is also available under **Settings → Projects**. Use synthetic windows and approved training content. This build does not publish tutorials or connect to ServiceNow.
 
+SnapStep checks this repository for newer stable releases at startup. Open **Settings → Updates** to check manually or download a verified update and start Windows Installer.
+
 ## Upgrade from SnapSteps 1.x
 
 Run the 2.x Windows installer to upgrade a registered SnapSteps 1.x installation. Setup closes the old Studio when it can do so normally, installs 2.x, and redirects standard SnapSteps shortcuts after installation succeeds. Finish any active recording and quit from the tray if prompted. The 1.x files and recordings remain on disk. To return to 1.x, launch `SnapSteps.exe` from its original installation folder or rerun the 1.x installer to restore its shortcuts.

@@ -211,7 +211,9 @@ public sealed partial class StudioWorkflowTests
                 var settings = Window.GetWindow(studio.SettingsTabs);
                 Assert.NotSame(studio, settings);
                 Assert.True(settings.IsVisible);
-                Assert.Equal(4, studio.SettingsTabs.Items.Count);
+                Assert.Equal(5, studio.SettingsTabs.Items.Count);
+                Assert.Same(studio.UpdatesTab, studio.SettingsTabs.Items[4]);
+                Assert.Matches(@"^SnapStep \d+\.\d+\.\d+", studio.InstalledVersion.Text);
                 Assert.Equal(Dock.Left, studio.SettingsTabs.TabStripPlacement);
                 Assert.Equal("Example guide", studio.SettingsProjectName.Text);
                 Assert.True(studio.RenameProject.IsVisible);

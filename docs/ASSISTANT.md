@@ -257,9 +257,13 @@ The Preview 4 Release run passed 99 tests including native WPF controls, protect
 
 An earlier Preview 3 live integration check used the published Studio and Core assemblies, resumed the existing sign-in and submitted one approved request to GPT-6.2-Sol with the six built-in synthetic steps. Three instruction changes passed validation and reached review in an isolated timeline. No changes were applied or persisted. The original failed response was not retained. This check did not exercise the desktop send and review controls end to end. Wider third-party application coverage, accessibility, mixed-display DPI transitions and third-party MCP host behavior remain unverified.
 
-This preview is unsigned. There is no update service. Keep project files and the installer for the build that last saved them. Older previews can reject project fields introduced in newer versions. Avoid alternating writers because their changes will not merge. To back out, close the editor and restore the previous published folder if available. Keep the protected profile intact for recovery. To disconnect the account before removing the app, revoke MCP access and sign out. Removing the published folder alone does not remove the profile.
+Keep project files and the installer for the build that last saved them. Older previews can reject project fields introduced in newer versions. Avoid alternating writers because their changes will not merge. To back out, close the editor and restore the previous published folder if available. Keep the protected profile intact for recovery. To disconnect the account before removing the app, revoke MCP access and sign out. Removing the published folder alone does not remove the profile.
 
 ## Windows installer
+
+SnapStep checks the latest stable release of [the SnapStep 2.x repository](https://github.com/rleonard55/SnapStep/releases/latest) at startup and under **Settings → Updates**. The check sends no project content or sign-in credentials. Publish stable installers as `SnapStep-X.Y.Z-x64.msi` on the matching `vX.Y.Z` release and mark it latest. The updater compares the download against the SHA-256 digest GitHub reports for that asset, then hands off to Windows Installer after the user chooses **Download and install**. The MSI is unsigned.
+
+The installer build maps the third MSI version field to `1000 × patch + sequence`. A stable release uses `999` and a preview uses its preview number. This preserves the numerical order of the existing 2.0.0 previews and stable patch releases for Windows Installer.
 
 The installer includes `Assets/Guides/Getting started with SnapStep.snapstep`. The home screen and **Settings → Projects** open an editable copy in `Projects/Examples` under the local Windows profile. The installer can update the bundled template while keeping the author's practice copy.
 

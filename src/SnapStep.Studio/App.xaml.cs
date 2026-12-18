@@ -42,6 +42,8 @@ public partial class App : Application
             if (project) studio.TryOpenProjectFile(Path.GetFullPath(e.Args[0]));
 #if !SNAPSTEP_STARTUP_PROBE
             _ = studio.Dispatcher.InvokeAsync(studio.RefreshVoiceCatalogAsync, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            if (!mcp)
+                _ = studio.Dispatcher.InvokeAsync(studio.CheckForReleaseAsync, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
 #endif
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException

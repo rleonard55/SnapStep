@@ -7,19 +7,16 @@ $root = Split-Path -Parent $PSScriptRoot
 $project = Join-Path $root 'src\SnapStep.Studio\SnapStep.Studio.csproj'
 $properties = ([xml](Get-Content -Raw -LiteralPath $project)).Project.PropertyGroup
 $version = $properties.Version | Where-Object { $_ }
-$msiVersion = $properties.WindowsInstallerVersion | Where-Object { $_ }
-if ($version -notmatch '^\d+\.\d+\.\d+(?:-preview\.\d+)?$') {
+if ($version -notmatch '^(?<major>0|[1-9][0-9]{0,2})\.(?<minor>0|[1-9][0-9]{0,2})\.(?<patch>0|[1-9][0-9]{0,2})(?:-preview\.(?<preview>[1-9][0-9]{0,2}))?$') {
     throw 'Assign a valid release or preview version before packaging.'
 }
-if (!$msiVersion) {
-    $msiVersion = if ($version -match '^(\d+)\.(\d+)\.0-preview\.(\d+)$') {
-        "$($Matches[1]).$($Matches[2]).$($Matches[3])"
-    } else { $version }
+# Preserve the earlier 2.0.0 preview numbers and leave each stable patch ahead of its previews.
+$sequence = if ($Matches.preview) { [int]$Matches.preview } else { 999 }
+$build = 1000 * [int]$Matches.patch + $sequence
+if ([int]$Matches.major -gt 255 -or [int]$Matches.minor -gt 255 -or ($Matches.preview -and $sequence -gt 998) -or $build -gt 65535) {
+    throw 'The release or preview number exceeds Windows Installer version limits.'
 }
-if ($msiVersion -notmatch '^(\d{1,3})\.(\d{1,3})\.(\d{1,5})$' -or
-    [int]$Matches[1] -gt 255 -or [int]$Matches[2] -gt 255 -or [int]$Matches[3] -gt 65535) {
-    throw 'Assign a valid three-part Windows Installer version.'
-}
+$msiVersion = "$($Matches.major).$($Matches.minor).$build"
 $output = Join-Path $root 'artifacts\Installer'
 $stage = (New-Item -ItemType Directory -Path (Join-Path $output ([guid]::NewGuid().ToString('N')))).FullName
 $name = "SnapStep-$version-x64.msi"
