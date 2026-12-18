@@ -4,8 +4,7 @@
     <UseWPF>true</UseWPF>
     <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
     <AssemblyName>SnapStep</AssemblyName>
-    <Version>2.0.0</Version>
-    <!-- Keep the public 2.0 release newer than the last Preview 47 MSI. -->
+    <Version>2.0.1</Version>
     <ApplicationIcon>Assets\SnapStep.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <RootNamespace>SnapStep.Studio</RootNamespace>
