@@ -10,7 +10,7 @@ using SnapStep.Core;
 
 namespace SnapStep.Studio;
 
-internal enum SourceMode { Screen, Window, Region }
+internal enum SourceMode { Screen, Window, Region, CleanBrowser }
 
 internal sealed record RecordingPreferences(SourceMode Source = SourceMode.Window, bool Screenshots = true,
     bool TextEntry = true, bool Shortcuts = true, bool Narration = true, bool Microphone = false);
@@ -20,6 +20,7 @@ internal sealed class RecordingChoices
     internal string ParentFolder { get; set; } = "";
     internal string ProjectName { get; set; } = DateTime.Now.ToString("'Recording 'yyyy-MM-dd HH-mm-ss", System.Globalization.CultureInfo.InvariantCulture);
     internal SourceMode Source { get; set; }
+    internal CleanBrowserSession? BrowserSession { get; set; }
     internal CheckBox Screenshots { get; }
     internal CheckBox TextEntry { get; }
     internal CheckBox Shortcuts { get; }
@@ -109,6 +110,8 @@ public partial class MainWindow
     {
         if (!CanSwitch()) return;
         recordingWorkflow = true;
+        CleanBrowserSession? browser = null;
+        bool browserCleanupFailed = false;
         try
         {
             try { recordingPreferences ??= profile.ReadRecordingPreferences(); }
@@ -118,6 +121,7 @@ public partial class MainWindow
                 { ParentFolder = profile.ProjectsDirectory };
             Directory.CreateDirectory(choices.ParentFolder);
             if (ChooseSource(choices) is not { } window) return;
+            browser = choices.BrowserSession;
             recordingPreferences = choices.Preferences;
             bool preferencesSaved = true;
             try { profile.SaveRecordingPreferences(recordingPreferences); }
@@ -133,6 +137,11 @@ public partial class MainWindow
                 return;
             }
             var project = (await bar.FinishAsync()).WithTitleCard(choices.ProjectName);
+            if (browser != null)
+            {
+                browserCleanupFailed = !await browser.CloseAsync();
+                browser = null;
+            }
             if (closed) return;
             string? recovery = SaveAndOpenRecording(choices, project, new(bar.Images), context?.Text);
             PrepareRecordingVoice(choices);
@@ -156,12 +165,19 @@ public partial class MainWindow
         }
         catch (Exception ex) when (ProjectFailure(ex))
         { Show("Could not save or reopen the recording. Check disk space and access to the local profile.", true); }
-        finally { recordingWorkflow = false; UpdateMcp(); }
+        finally
+        {
+            if (browser != null) browserCleanupFailed = !await browser.CloseAsync();
+            if (browserCleanupFailed) Show("SnapStep could not remove its temporary browser profile.", true);
+            recordingWorkflow = false;
+            UpdateMcp();
+        }
     }
 
     private RecordingBar ShowRecordingBar(WindowTarget window, RecordingOptions options, SpokenContext? context = null)
     {
         var bar = new RecordingBar(window, options, context);
+        bar.PlaceOnTargetDisplay();
         Hide();
         try { bar.ShowDialog(); }
         finally { Show(); Activate(); }

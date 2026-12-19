@@ -37,6 +37,54 @@ public sealed class WindowCaptureTests(SyntheticDesktop desktop)
         return windows;
     }
 
+    [Theory]
+    [InlineData(0, false, 1308, 916)]
+    [InlineData(-1920, false, -612, 916)]
+    [InlineData(0, true, 12, 916)]
+    public void BarPlacementKeepsTheCaptionClearAndAvoidsTheSelectedArea(int origin, bool bottomRightRegion,
+        int expectedX, int expectedY)
+    {
+        var work = new Int32Rect(origin, 0, 1900, 1040);
+        var lowerRight = new Int32Rect(origin + 1100, 750, 800, 290);
+        Assert.Equal(new Int32Rect(expectedX, expectedY, 580, 112),
+            RecordingBarPlacement.Choose(work, 580, 112, 12, 56, bottomRightRegion ? lowerRight : work,
+                bottomRightRegion ? null : work));
+    }
+
+    [Fact, Trait("Category", "Desktop")]
+    public Task FloatingBarLeavesTheMaximizedCaptionAreaClickable() => desktop.Run(async (window, target) =>
+    {
+        var state = window.WindowState;
+        var style = window.WindowStyle;
+        var resize = window.ResizeMode;
+        window.WindowStyle = WindowStyle.SingleBorderWindow;
+        window.ResizeMode = ResizeMode.CanResize;
+        window.WindowState = WindowState.Maximized;
+        try
+        {
+            await Task.Delay(200);
+            var frame = Assert.IsType<Int32Rect>(target.VisibleFrame);
+            var close = new NativePoint(frame.X + frame.Width - 25, frame.Y + 18);
+            var bar = new RecordingBar(target, new(false, false, false)) { ShowActivated = false };
+            bar.PlaceOnTargetDisplay();
+            bar.Show();
+            try
+            {
+                await Task.Delay(200);
+                Assert.True(GetWindowRect(new System.Windows.Interop.WindowInteropHelper(bar).Handle, out var bounds));
+                Assert.True(bounds.Top > frame.Y + frame.Height / 2, $"Expected the bar along the lower edge of {frame}, got {bounds.Left},{bounds.Top}.");
+                Assert.Equal(target.Handle, WindowFromPhysicalPoint(close));
+            }
+            finally { bar.Close(); }
+        }
+        finally
+        {
+            window.WindowState = state;
+            window.ResizeMode = resize;
+            window.WindowStyle = style;
+        }
+    });
+
     [Fact, Trait("Category", "Desktop")]
     public Task RegionOutlineUsesPhysicalBoundsAndLetsPointerReachTheSyntheticWindow() => desktop.Run(async (window, target) =>
     {

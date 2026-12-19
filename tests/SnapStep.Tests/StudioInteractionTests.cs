@@ -65,12 +65,12 @@ public sealed partial class StudioWorkflowTests
                         var body = Assert.IsType<DockPanel>(root.Children[^1]);
                         var tabs = Assert.IsType<StackPanel>(body.Children[0]);
                         var buttons = tabs.Children.Cast<Button>().ToArray();
-                        Assert.Equal(new[] { "Screen", "Window", "Region", "Refresh region previews" },
+                        Assert.Equal(new[] { "Screen", "Window", "Region", "Clean browser", "Refresh region previews" },
                             buttons.Select(AutomationProperties.GetName));
                         Assert.Equal("Selected", AutomationProperties.GetItemStatus(buttons[2]));
-                        Assert.All(buttons.Take(3), button => Assert.IsType<Viewbox>(Assert.IsType<StackPanel>(button.Content).Children[0]));
-                        Assert.IsType<Viewbox>(buttons[3].Content);
-                        Assert.Equal(buttons[3].ActualHeight, buttons[3].ActualWidth);
+                        Assert.All(buttons.Take(4), button => Assert.IsType<Viewbox>(Assert.IsType<StackPanel>(button.Content).Children[0]));
+                        Assert.IsType<Viewbox>(buttons[4].Content);
+                        Assert.Equal(buttons[4].ActualHeight, buttons[4].ActualWidth);
                         var name = Assert.IsType<TextBox>(System.Windows.Input.FocusManager.GetFocusedElement(dialog));
                         Assert.Equal("New .snapstep project name", AutomationProperties.GetName(name));
                         Assert.StartsWith("Recording ", name.Text);
@@ -81,9 +81,13 @@ public sealed partial class StudioWorkflowTests
                             options.Children.OfType<CheckBox>().Select(option => option.IsChecked));
                         Push(buttons[0]);
                         Assert.Equal("Selected", AutomationProperties.GetItemStatus(buttons[0]));
-                        Assert.Equal("Refresh screen previews", AutomationProperties.GetName(buttons[3]));
-                        Push(buttons[3]);
+                        Assert.Equal("Refresh screen previews", AutomationProperties.GetName(buttons[4]));
+                        Push(buttons[4]);
                         Assert.Equal("Selected", AutomationProperties.GetItemStatus(buttons[0]));
+                        Push(buttons[3]);
+                        Assert.Equal("Selected", AutomationProperties.GetItemStatus(buttons[3]));
+                        Assert.Equal(Visibility.Collapsed, buttons[4].Visibility);
+                        Assert.Equal(Visibility.Collapsed, body.Children.OfType<UniformGrid>().Single().Visibility);
                         options.Children.OfType<CheckBox>().First().IsChecked = true;
                     }
                     finally { dialog.Close(); }

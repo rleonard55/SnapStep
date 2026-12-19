@@ -86,8 +86,6 @@ internal sealed class RecordingBar : Window
         Height = 112;
         FontFamily = new FontFamily("Segoe UI");
         FontSize = 14;
-        Top = SystemParameters.WorkArea.Top + 12;
-        Left = SystemParameters.WorkArea.Right - Width - 14;
         StudioTheme.Watch(this);
         var panel = new DockPanel { Margin = new(14, 9, 14, 10) };
         var stop = new Button
@@ -172,6 +170,9 @@ internal sealed class RecordingBar : Window
             HideRegionOutline();
         };
     }
+
+    // WPF finalizes the initial HWND location before Loaded.
+    internal void PlaceOnTargetDisplay() => Loaded += (_, _) => RecordingBarPlacement.Place(this, target);
 
     private void Arm()
     {

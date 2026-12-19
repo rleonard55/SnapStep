@@ -7,6 +7,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using SnapStep.Core;
 
 namespace SnapStep.Studio;
 
@@ -25,6 +26,10 @@ public partial class MainWindow
         var selectedMonitor = display?.Handle;
         WindowTarget? selected = null;
         CaptureArea? region = null;
+        using var launch = new CancellationTokenSource();
+        var launchToken = launch.Token;
+        dialog.Closed += (_, _) => launch.Cancel();
+        bool launching = false;
         bool drawingRegion = false;
         int page = mode == SourceMode.Window || display == null ? 0 : displays.IndexOf(display) / 4;
 
@@ -117,6 +122,25 @@ public partial class MainWindow
         footer.Children.Add(summary);
         DockChild(body, footer, Dock.Bottom);
         var grid = new UniformGrid { Rows = 2 };
+        var browsers = RecordingBrowser.Installed();
+        var browserSelector = StudioTheme.Styled(new ComboBox
+        {
+            ItemsSource = browsers, DisplayMemberPath = nameof(RecordingBrowser.Name), SelectedIndex = 0,
+            Width = 240, HorizontalAlignment = HorizontalAlignment.Left
+        });
+        AutomationProperties.SetName(browserSelector, "Browser for this recording");
+        var browserLabel = Text("Browser", 13, true);
+        browserLabel.Margin = new(0, 0, 0, 6);
+        var browserStatus = Text(browsers.Count == 0 ? "Install Microsoft Edge or Google Chrome to use this source." : "", 13, false, Muted);
+        browserStatus.Margin = new(0, 14, 0, 0);
+        AutomationProperties.SetLiveSetting(browserStatus, AutomationLiveSetting.Polite);
+        var browserPanel = new StackPanel { Margin = new(0, 10, 0, 0), Children = { browserStatus } };
+        if (browsers.Count != 0)
+        {
+            browserPanel.Children.Insert(0, browserLabel);
+            browserPanel.Children.Insert(1, browserSelector);
+        }
+        DockChild(body, browserPanel);
         body.Children.Add(grid);
         var tiles = new List<(Button Button, object Source)>();
 
@@ -138,6 +162,7 @@ public partial class MainWindow
             {
                 SourceMode.Window => selected is { Alive: true },
                 SourceMode.Screen => display is { Current: true },
+                SourceMode.CleanBrowser => !launching && browserSelector.SelectedItem is RecordingBrowser,
                 _ => region?.Display.Current == true
             };
             draw.Visibility = Visible(mode == SourceMode.Region);
@@ -147,6 +172,7 @@ public partial class MainWindow
             {
                 SourceMode.Window => selected?.Title ?? (windows.Count == 0 ? "Restore a window and refresh." : "Select a window"),
                 SourceMode.Region => region?.Name ?? "Draw the area you want to record",
+                SourceMode.CleanBrowser => "",
                 _ => display?.Name ?? "No screens available"
             };
             summary.ToolTip = summary.Text;
@@ -157,6 +183,9 @@ public partial class MainWindow
             grid.Children.Clear();
             tiles.Clear();
             var windowMode = mode == SourceMode.Window;
+            bool browserMode = mode == SourceMode.CleanBrowser;
+            grid.Visibility = refresh.Visibility = Visible(!browserMode);
+            browserPanel.Visibility = Visible(browserMode);
             foreach (var (key, button) in tabButtons)
             {
                 button.Style = (Style)FindResource(key == mode ? "Primary" : typeof(Button));
@@ -174,8 +203,15 @@ public partial class MainWindow
             {
                 SourceMode.Window => "Only the selected window is recorded. Switching away pauses capture. Use sample content only.",
                 SourceMode.Region => "Choose a screen or Select region, then drag around the area to record. Everything inside the outline can appear in screenshots.",
+                SourceMode.CleanBrowser => "Opens a fresh browser profile. Use the address bar to start your workflow. SnapStep records that window and removes the temporary profile when you stop.",
                 _ => "Use sample data only. Other windows and notifications inside the selected area can appear in screenshots."
             };
+            if (browserMode)
+            {
+                back.Visibility = next.Visibility = Visibility.Collapsed;
+                Select();
+                return;
+            }
             var items = windowMode ? windows.Cast<object>().ToList() : displays.Cast<object>().ToList();
             grid.Columns = windowMode ? 3 : 2;
             int count = grid.Columns * grid.Rows;
@@ -241,11 +277,13 @@ public partial class MainWindow
             {
                 SourceMode.Screen => "M1,2 H15 V11 H1 Z M8,11 V14 M5,14 H11",
                 SourceMode.Window => "M1,2 H15 V14 H1 Z M1,5 H15",
+                SourceMode.CleanBrowser => "M1,2 H15 V14 H1 Z M1,6 H15 M4,4 H4.1 M7,4 H7.1",
                 _ => "M1,5 V1 H5 M11,1 H15 V5 M15,11 V15 H11 M5,15 H1 V11 M8,6 V10 M6,8 H10"
             };
+            var caption = key == SourceMode.CleanBrowser ? "Clean browser" : key.ToString();
             button.Content = new StackPanel { Orientation = Orientation.Horizontal, Children =
-                { ButtonIcon(button, icon), new TextBlock { Text = key.ToString(), Margin = new(7, 0, 0, 0) } } };
-            AutomationProperties.SetName(button, key.ToString());
+                { ButtonIcon(button, icon), new TextBlock { Text = caption, Margin = new(7, 0, 0, 0) } } };
+            AutomationProperties.SetName(button, caption);
             button.MinWidth = 98;
             button.Margin = new(0, 0, 7, 0);
             button.Click += (_, _) =>
@@ -310,8 +348,10 @@ public partial class MainWindow
             }
         }
         draw.Click += async (_, _) => await SelectRegionAsync();
-        start.Click += (_, _) =>
+        browserSelector.SelectionChanged += (_, _) => { browserStatus.Text = ""; Select(); };
+        start.Click += async (_, _) =>
         {
+            if (launching) return;
             try
             {
                 if (replacement == null)
@@ -327,6 +367,42 @@ public partial class MainWindow
                 name.Focus();
                 return;
             }
+            if (mode == SourceMode.CleanBrowser && browserSelector.SelectedItem is RecordingBrowser browser)
+            {
+                launching = true;
+                foreach (var button in tabButtons.Values) button.IsEnabled = false;
+                name.IsEnabled = browse.IsEnabled = browserSelector.IsEnabled = false;
+                browserStatus.Text = $"Opening a fresh {browser.Name} window…";
+                Select();
+                try
+                {
+                    var session = await CleanBrowserSession.StartAsync(browser, launchToken);
+                    if (launchToken.IsCancellationRequested)
+                    {
+                        if (!await session.CloseAsync()) Show("SnapStep could not remove its temporary browser profile.", true);
+                        return;
+                    }
+                    choices.BrowserSession = session;
+                    dialog.DialogResult = true;
+                }
+                catch (OperationCanceledException) when (launchToken.IsCancellationRequested) { }
+                catch (StudioException ex)
+                {
+                    if (dialog.IsVisible) browserStatus.Text = ex.Message;
+                    else if (ex.Code == "clean_browser_cleanup") Show(ex.Message, true);
+                }
+                finally
+                {
+                    if (dialog.IsVisible)
+                    {
+                        launching = false;
+                        foreach (var button in tabButtons.Values) button.IsEnabled = true;
+                        name.IsEnabled = browse.IsEnabled = browserSelector.IsEnabled = true;
+                        Select();
+                    }
+                }
+                return;
+            }
             if (mode == SourceMode.Window && selected is { Alive: true } ||
                 mode == SourceMode.Screen && display?.Current == true ||
                 mode == SourceMode.Region && region?.Display.Current == true) dialog.DialogResult = true;
@@ -339,6 +415,7 @@ public partial class MainWindow
         {
             SourceMode.Window => selected,
             SourceMode.Screen => WindowTarget.ForArea(new CaptureArea(display!, display!.Bounds)),
+            SourceMode.CleanBrowser => choices.BrowserSession!.Target,
             _ => WindowTarget.ForArea(region!)
         };
     }

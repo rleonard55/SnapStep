@@ -18,6 +18,8 @@ public partial class MainWindow
         StopPlayback();
         CancelPick();
         recordingWorkflow = true;
+        CleanBrowserSession? browser = null;
+        bool browserCleanupFailed = false;
         try
         {
             var snapshot = timeline.Current;
@@ -36,6 +38,7 @@ public partial class MainWindow
             if (final) choices.Screenshots.IsEnabled = false;
             string span = count == 1 ? $"step {first + 1}" : $"steps {first + 1}–{first + count}";
             if (ChooseSource(choices, replacement: $"Record a replacement for {span}") is not { } target) return;
+            browser = choices.BrowserSession;
             mcp.Revoke();
             var bar = ShowRecordingBar(target, choices.Selected);
             if (bar.Events.Count == 0)
@@ -44,6 +47,11 @@ public partial class MainWindow
                 return;
             }
             var capture = await bar.FinishAsync();
+            if (browser != null)
+            {
+                browserCleanupFailed = !await browser.CloseAsync();
+                browser = null;
+            }
             if (closed) return;
             var steps = file.ReplacementSteps(originals, capture);
             var images = new Dictionary<int, byte[]>(bar.Images);
@@ -55,7 +63,13 @@ public partial class MainWindow
         }
         catch (StudioException ex) { Show(ex.Message, true); }
         catch (Exception ex) when (ProjectFailure(ex)) { Show("Could not finish the replacement. Check project access and try again.", true); }
-        finally { recordingWorkflow = false; UpdateMcp(); }
+        finally
+        {
+            if (browser != null) browserCleanupFailed = !await browser.CloseAsync();
+            if (browserCleanupFailed) Show("SnapStep could not remove its temporary browser profile.", true);
+            recordingWorkflow = false;
+            UpdateMcp();
+        }
     }
 
     private int ChooseRetakeRange(Snapshot snapshot, int first)

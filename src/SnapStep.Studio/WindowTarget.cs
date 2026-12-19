@@ -110,6 +110,9 @@ internal sealed record WindowTarget(nint Handle, uint ProcessId, uint ThreadId, 
         DwmGetWindowAttribute(handle, 9, out bounds, Marshal.SizeOf<Rect>()) == 0 &&
         bounds.Right > bounds.Left && bounds.Bottom > bounds.Top;
 
+    internal System.Windows.Int32Rect? VisibleFrame => FrameBounds(Handle, out var frame)
+        ? new(frame.Left, frame.Top, frame.Right - frame.Left, frame.Bottom - frame.Top) : null;
+
     internal static WindowTarget? ForegroundIn(CaptureArea area, out bool switching)
     {
         var handle = GetForegroundWindow();

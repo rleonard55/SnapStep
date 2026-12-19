@@ -48,6 +48,14 @@ internal sealed record CaptureDisplay(nint Handle, Int32Rect Bounds, string Name
         return GetMonitorInfo(handle, ref info) ? info.Monitor.Pixels : null;
     }
     internal bool Current => Read(Handle) == Bounds;
+    internal Int32Rect WorkBounds
+    {
+        get
+        {
+            var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+            return GetMonitorInfo(Handle, ref info) ? info.Work.Pixels : Bounds;
+        }
+    }
 
     internal static List<CaptureDisplay> Available()
     {
