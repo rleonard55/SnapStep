@@ -8,6 +8,38 @@ namespace SnapStep.Tests;
 public sealed class RecordingTests
 {
     [Fact]
+    public void NewRecordingDraftsExplainActionsWithoutReadingSampleValues()
+    {
+        var click = new Observation(25, Gesture.Click, 50, 50, 50, 50, 800, 600, 96);
+        var typing = click with { Milliseconds = 100, Gesture = Gesture.TypeText };
+        var shortcut = click with { Milliseconds = 200, Gesture = Gesture.Shortcut, Shortcut = "Esc" };
+        var unnamed = click with { Milliseconds = 300, Gesture = Gesture.DoubleClick };
+        Observation[] actions = [click, typing, shortcut, unnamed];
+        var final = Recording.FinalScreen(actions, 450)!;
+        const string input = "SAMPLE-742";
+        var capture = Recording.Create([.. actions, final], new Dictionary<int, ClickedControl>
+        {
+            [0] = new("Search", ClickedRole.Button), [1] = new("Search Wikipedia", ClickedRole.Field)
+        }).WithFieldValues(new Dictionary<int, string> { [1] = input }).WithTitleCard("Find an article");
+
+        var drafted = capture.WithTrainingNarration().Timeline.Steps;
+        var scripts = drafted.Select(SlideNarration.Script).ToArray();
+        Assert.StartsWith("Welcome to this walkthrough. Find an article.", scripts[0]);
+        Assert.Equal("Select the “Search” button.", scripts[1]);
+        Assert.Equal("Type the example shown into the “Search Wikipedia” field.", scripts[2]);
+        Assert.Equal("Press Escape.", scripts[3]);
+        Assert.Equal("Double-click the highlighted spot.", scripts[4]);
+        Assert.Equal("Compare your screen with the result shown here.", scripts[5]);
+        Assert.All(scripts, script => Assert.DoesNotContain(input, script));
+        Assert.Equal(scripts, capture.WithTrainingNarration().WithTrainingNarration().Timeline.Steps.Select(SlideNarration.Script));
+        Assert.Equal(capture.Timeline.Steps.Select(step => step.Instruction), drafted.Select(step => step.Instruction));
+        Assert.Equal("Click the “Search” button.", SlideNarration.Script(capture.Timeline.Steps[1]));
+        var authored = capture.Timeline.Steps.SetItem(1, capture.Timeline.Steps[1] with { Narration = "Author's script." });
+        var withAuthor = capture with { Timeline = capture.Timeline with { Steps = authored } };
+        Assert.Equal("Author's script.", withAuthor.WithTrainingNarration().Timeline.Steps[1].Narration);
+    }
+
+    [Fact]
     public void ScrollBurstsAreDirectionalEditableAndSeparateAcrossFocusChanges()
     {
         var p = new PointerSample(1, 50, 80, 800, 600, false, false);

@@ -55,6 +55,14 @@ public sealed partial class StudioWorkflowTests
                 Assert.True(target.Alive);
                 Assert.StartsWith("SnapStep clean browser", target.Title);
                 Assert.True(File.Exists(Path.Combine(session.ProfilePath, "Local State")));
+                Assert.True(Directory.Exists(Path.Combine(session.ProfilePath, "Guest Profile")));
+                var guestBadge = await Task.Run(() => AutomationElement.FromHandle(target.Handle).FindFirst(
+                    TreeScope.Descendants, new AndCondition(
+                        new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button),
+                        new OrCondition(new PropertyCondition(AutomationElement.NameProperty, "Guest"),
+                            new PropertyCondition(AutomationElement.NameProperty, "Guest profile"),
+                            new PropertyCondition(AutomationElement.NameProperty, "Guest mode")))));
+                Assert.NotNull(guestBadge);
                 Assert.True(await session.CloseAsync());
                 Assert.False(target.SameWindow);
                 Assert.False(Directory.Exists(session.ProfilePath));

@@ -3,12 +3,13 @@ using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
+using Microsoft.Win32;
 using Microsoft.Win32.SafeHandles;
 using SnapStep.Core;
 
 namespace SnapStep.Studio;
 
-internal sealed record RecordingBrowser(string Name, string Executable)
+internal sealed record RecordingBrowser(string Name, string Executable, string PolicyKey)
 {
     internal static IReadOnlyList<RecordingBrowser> Installed()
     {
@@ -16,27 +17,35 @@ internal sealed record RecordingBrowser(string Name, string Executable)
             Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)];
         var result = new List<RecordingBrowser>();
-        Add("Microsoft Edge", @"Microsoft\Edge\Application\msedge.exe");
-        Add("Google Chrome", @"Google\Chrome\Application\chrome.exe");
+        Add("Microsoft Edge", @"Microsoft\Edge\Application\msedge.exe", @"Microsoft\Edge");
+        Add("Google Chrome", @"Google\Chrome\Application\chrome.exe", @"Google\Chrome");
         return result;
 
-        void Add(string name, string relativePath)
+        void Add(string name, string relativePath, string policyKey)
         {
             foreach (var root in roots)
             {
                 if (!Path.IsPathFullyQualified(root)) continue;
                 string executable = Path.Combine(root, relativePath);
                 if (!File.Exists(executable)) continue;
-                result.Add(new(name, executable));
+                result.Add(new(name, executable, @"SOFTWARE\Policies\" + policyKey));
                 break;
             }
         }
+    }
+
+    internal bool GuestDisabled()
+    {
+        using var machine = Registry.LocalMachine.OpenSubKey(PolicyKey);
+        using var user = Registry.CurrentUser.OpenSubKey(PolicyKey);
+        return machine?.GetValue("BrowserGuestModeEnabled") is 0 || user?.GetValue("BrowserGuestModeEnabled") is 0;
     }
 }
 
 internal sealed class CleanBrowserSession
 {
     private const string DirectoryPrefix = "SnapStep_browser_";
+    private const string GuestDirectory = "Guest Profile";
     private readonly SafeFileHandle job;
     private readonly DirectoryInfo directory;
 
@@ -58,6 +67,9 @@ internal sealed class CleanBrowserSession
         StudioException failure;
         try
         {
+            if (browser.GuestDisabled())
+                throw new StudioException("clean_browser_guest_disabled",
+                    $"A browser policy disables Guest mode in {browser.Name}. Try the other browser if it is available.");
             directory = Directory.CreateTempSubdirectory(DirectoryPrefix);
             string profile = Path.Combine(directory.FullName, "Profile");
             const string title = "SnapStep clean browser";
@@ -68,7 +80,9 @@ internal sealed class CleanBrowserSession
             while (elapsed.Elapsed < TimeSpan.FromSeconds(12))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (File.Exists(Path.Combine(profile, "Local State")) &&
+                // A fresh data directory alone does not prevent Edge from signing in with Windows.
+                if (Directory.Exists(Path.Combine(profile, GuestDirectory)) &&
+                    File.Exists(Path.Combine(profile, "Local State")) &&
                     WindowTarget.Available().Find(window => window.Title.StartsWith(title, StringComparison.Ordinal) &&
                         InJob(window.ProcessId, job)) is { } target)
                 {
@@ -77,9 +91,10 @@ internal sealed class CleanBrowserSession
                 await Task.Delay(100, cancellationToken).ConfigureAwait(false);
             }
             failure = new StudioException("clean_browser_timeout",
-                $"A clean {browser.Name} window did not become ready. Try another browser or choose Window.");
+                $"Could not verify Guest mode in {browser.Name}. Try the other browser if it is available.");
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception or OperationCanceledException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception or OperationCanceledException
+            or System.Security.SecurityException)
         {
             failure = new StudioException("clean_browser_start",
                 $"Could not open a clean {browser.Name} window. Try another browser or choose Window.");
@@ -139,7 +154,7 @@ internal sealed class CleanBrowserSession
             if (!SetInformationJobObject(job, extendedLimitInformation, ref limits, (uint)Marshal.SizeOf<JobLimits>()))
                 throw new Win32Exception();
             var command = new StringBuilder($"\"{executable}\" --user-data-dir=\"{profile}\" --no-first-run " +
-                "--no-default-browser-check --disable-background-mode --disable-background-networking --disable-extensions --disable-sync " +
+                "--guest --no-default-browser-check --disable-background-mode --disable-background-networking --disable-extensions --disable-sync " +
                 $"--disable-features=msEdgeFirstRunExperience --new-window \"{page}\"");
             var startup = new StartupInfo { Size = (uint)Marshal.SizeOf<StartupInfo>() };
             if (!CreateProcess(executable, command, 0, 0, false, createSuspended, 0,

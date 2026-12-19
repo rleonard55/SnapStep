@@ -2,7 +2,7 @@ namespace SnapStep.Core;
 
 public static class SlideNarration
 {
-    // Resolve on demand so an edit, reorder or undo never leaves a stale generated script.
+    // Legacy guides and steps without a narration draft still resolve from their directions.
     public static string Script(Step step)
     {
         if (!string.IsNullOrWhiteSpace(step.Narration)) return step.Narration.Trim();
@@ -32,5 +32,39 @@ public static class SlideNarration
         if (step.Demo is { Input.Length: > 0, Action: not (Gesture.TypeText or Gesture.Shortcut) })
             text += " Then enter the text shown on screen.";
         return text;
+    }
+
+    internal static string TrainingDraft(Step step)
+    {
+        var instruction = step.Instruction.Trim();
+        var script = Script(step);
+        if (step.IsTitleCard) return "Welcome to this walkthrough. " + script;
+
+        const string typing = "Enter the example text in ";
+        return step.Target switch
+        {
+            "Result" when instruction == Recording.ResultInstruction => "Compare your screen with the result shown here.",
+            "Type text" when instruction.StartsWith(typing, StringComparison.Ordinal) =>
+                "Type the example shown into " + instruction[typing.Length..],
+            "Shortcut" => instruction switch
+            {
+                "Press Ctrl + S." => "Press Control plus S.",
+                "Press Shift + Tab." => "Hold Shift and press Tab.",
+                "Press Esc." => "Press Escape.",
+                "Press Up." => "Press the Up Arrow key.",
+                "Press Down." => "Press the Down Arrow key.",
+                "Press Left." => "Press the Left Arrow key.",
+                "Press Right." => "Press the Right Arrow key.",
+                _ => script
+            },
+            "Drag" when instruction == "Drag from the numbered point to the end marker." =>
+                "Press and hold at the highlighted point, then drag to the end marker.",
+            "Move" when instruction == "Move to the marked position." => "Move the pointer to the highlighted spot.",
+            "Click" or "Right-click" or "Double-click" when
+                instruction.StartsWith(step.Target + " at the marker ", StringComparison.Ordinal) =>
+                $"{step.Target} the highlighted spot.",
+            "Click" when script.StartsWith("Click ", StringComparison.Ordinal) => "Select " + script[6..],
+            _ => script
+        };
     }
 }

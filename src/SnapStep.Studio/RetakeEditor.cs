@@ -46,7 +46,7 @@ public partial class MainWindow
                 Show("No actions were recorded. The original steps are still in the guide.", true);
                 return;
             }
-            var capture = await bar.FinishAsync();
+            var capture = (await bar.FinishAsync()).WithTrainingNarration();
             if (browser != null)
             {
                 browserCleanupFailed = !await browser.CloseAsync();

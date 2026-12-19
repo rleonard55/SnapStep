@@ -306,6 +306,16 @@ public sealed record Recording(Guid Id, DateTimeOffset Created, Snapshot Timelin
         return this with { Timeline = Timeline with { Steps = Timeline.Steps.Insert(0, opening), CustomSteps = true } };
     }
 
+    internal Recording WithTrainingNarration() => this with
+    {
+        Timeline = Timeline with
+        {
+            Steps = [.. Timeline.Steps.Select(step => string.IsNullOrWhiteSpace(step.Narration)
+                ? step with { Narration = SlideNarration.TrainingDraft(step) }
+                : step)]
+        }
+    };
+
     public Observation At(Step step)
     {
         if (step.IsTitleCard) return TitleCard.Frame;

@@ -203,7 +203,7 @@ public partial class MainWindow
             {
                 SourceMode.Window => "Only the selected window is recorded. Switching away pauses capture. Use sample content only.",
                 SourceMode.Region => "Choose a screen or Select region, then drag around the area to record. Everything inside the outline can appear in screenshots.",
-                SourceMode.CleanBrowser => "Opens a fresh browser profile. Use the address bar to start your workflow. SnapStep records that window and removes the temporary profile when you stop.",
+                SourceMode.CleanBrowser => "Opens a temporary Guest window. Use the address bar to start your workflow. SnapStep records that window and removes its profile when you stop.",
                 _ => "Use sample data only. Other windows and notifications inside the selected area can appear in screenshots."
             };
             if (browserMode)

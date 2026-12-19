@@ -136,7 +136,7 @@ public partial class MainWindow
                     (preferencesSaved ? "" : " Recording choices could only be kept for this session."), true);
                 return;
             }
-            var project = (await bar.FinishAsync()).WithTitleCard(choices.ProjectName);
+            var project = (await bar.FinishAsync()).WithTitleCard(choices.ProjectName).WithTrainingNarration();
             if (browser != null)
             {
                 browserCleanupFailed = !await browser.CloseAsync();
