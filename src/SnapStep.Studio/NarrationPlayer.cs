@@ -103,7 +103,7 @@ public partial class MainWindow
         CancelPreparation();
         StopVoice();
         voiceEnabled = false;
-        VoiceTimingChanged();
+        if (HasProject) UpdateTransport();
         UpdateVoiceToggle();
     }
 
@@ -128,10 +128,9 @@ public partial class MainWindow
         }
 
         voiceEnabled = true;
-        VoiceTimingChanged();
         UpdateVoiceToggle();
-        Show("Narration on. Microsoft processes missing scripts on save and playback.");
-        if (player.IsEnabled) SpeakSlide();
+        Show(player.IsEnabled ? "Narration resumes on the next step." :
+            "Narration on. Microsoft processes missing scripts on save and playback.");
     }
 
     private async void SpeakSlide()
@@ -144,8 +143,8 @@ public partial class MainWindow
         bool success = await playNarration(preferredVoice, SlideNarration.Script(Active), Rates[Math.Max(0, Speed.SelectedIndex)]);
         if (id != utterance || closed || !player.IsEnabled) return;
         speaking = false;
-        if (success) SpeechFinished();
-        else
+        SpeechFinished();
+        if (!success)
         {
             DisableVoice();
             Show("Edge could not finish narration. Check the connection or choose another voice in Voice settings.", true);

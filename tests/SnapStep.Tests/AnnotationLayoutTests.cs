@@ -127,7 +127,9 @@ public sealed partial class StudioWorkflowTests
                 var spans = studio.Seek.Segments;
                 Assert.DoesNotContain(spans, span => span.Step.Hidden);
                 Assert.Equal(steps.Length - 1, spans.Count);
-                Assert.Equal(8 / studio.Seek.Maximum, studio.Seek.Boundaries[2] - studio.Seek.Boundaries[1], 9);
+                double typingDuration = spans[1].End - spans[1].Start;
+                Assert.True(typingDuration > 8);
+                Assert.Equal(typingDuration / studio.Seek.Maximum, studio.Seek.Boundaries[2] - studio.Seek.Boundaries[1], 9);
                 var card = studio.ScrubCardFor(spans[1].Step);
                 Assert.Equal("Type text", card.Action);
                 var thumbnail = Assert.IsAssignableFrom<BitmapSource>(card.Thumbnail);

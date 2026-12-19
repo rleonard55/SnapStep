@@ -147,8 +147,8 @@ public partial class MainWindow
         ConfigureCueEditor();
     }
 
-    private double Forecast(Step step) =>
-        voiceEnabled ? audioCache!.Estimate(preferredVoice, SlideNarration.Script(step)) : 0;
+    // Muting changes audio output only. Keep the time reserved for reading the instruction.
+    private double Forecast(Step step) => audioCache!.Estimate(preferredVoice, SlideNarration.Script(step));
 
     private double Duration(Step step)
     {
@@ -181,17 +181,6 @@ public partial class MainWindow
         previewPosition = false;
         ActionPosition = fraction = 0;
         playhead = segment.Number < StepIndex + 1 ? Seek.Maximum : segment.Start;
-        UpdateTransport();
-    }
-
-    private void VoiceTimingChanged()
-    {
-        if (!HasProject) return;
-        if (!player.IsEnabled && !previewPosition) { SyncPlayer(); return; }
-        foreach (var step in timeline.Current.Steps.Skip(StepIndex).Where(s => !s.Hidden))
-            voiceLengths[step.Id] = Forecast(step);
-        double spent = playhead - segment.Start - ActionPosition;
-        Retime(spent + voiceLengths[Active.Id]);
         UpdateTransport();
     }
 

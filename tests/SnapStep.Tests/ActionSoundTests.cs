@@ -72,24 +72,25 @@ public sealed partial class StudioWorkflowTests
             Assert.Equal(4, page.Seconds);
             Assert.Equal(2.505, page.VideoSeconds(0), 6);
             Assert.Equal(5.2, page.VideoSeconds(5), 6);
+            double actionStart = studio.Seek.Maximum - page.VideoSeconds(0);
             var ring = Assert.Single(studio.RecordingOverlay.Children.OfType<FocusOutline>());
-            studio.Seek.Value = .4;
+            studio.Seek.Value = actionStart + .4;
             var before = ring.Width;
-            studio.Seek.Value = .65;
+            studio.Seek.Value = actionStart + .65;
             Assert.Equal(before * (System.Windows.SystemParameters.ClientAreaAnimation ? 1.1 : 1),
                 ring.Width, 6);
-            studio.Seek.Value = .96;
+            studio.Seek.Value = actionStart + .96;
             Assert.Equal(before, ring.Width, 6);
-            studio.Seek.Value = 0;
-            Push(studio.RestartButton);
+            studio.Seek.Value = actionStart;
+            Push(studio.PlayButton);
             var clock = System.Diagnostics.Stopwatch.StartNew();
             while (studio.Seek.Value < studio.Seek.Maximum && clock.Elapsed.TotalSeconds < 5)
             {
                 await Task.Delay(25);
                 if (studio.Seek.Value < studio.Seek.Maximum)
-                    Assert.InRange(Math.Abs(studio.Seek.Value - clock.Elapsed.TotalSeconds), 0, .25);
+                    Assert.InRange(Math.Abs(studio.Seek.Value - actionStart - clock.Elapsed.TotalSeconds), 0, .25);
             }
-            Assert.Equal(2.505, studio.Seek.Value, 6);
+            Assert.Equal(2.505, studio.Seek.Value - actionStart, 6);
             Assert.Equal(studio.Seek.Maximum, studio.Seek.Value);
             Assert.InRange(clock.Elapsed.TotalSeconds, 2.4, 3.5);
             studio.Close();

@@ -404,7 +404,7 @@ internal sealed record TutorialExport(long Revision, string Title, string Purpos
           const prior=total&&!reset?project(at)/total:0;
           total=0;
           for(const p of pages){
-            if(reset)p.lead=audio.muted?0:p.speech;
+            if(reset)p.lead=p.speech;
             p.start=total;
             total+=p.titleHold?Math.max(p.duration,p.lead+p.titleHold):p.lead+p.duration;
             p.end=total;
@@ -613,10 +613,8 @@ internal sealed record TutorialExport(long Revision, string Title, string Purpos
         $('rate').onchange=()=>audio.playbackRate=+$('rate').value;
         $('mute').onclick=()=>{
           audio.muted=!audio.muted;$('mute').setAttribute('aria-pressed',!audio.muted);
-          const p=pages[index];
-          for(const item of pages.slice(index))item.lead=audio.muted?0:item.speech;
-          p.lead+=Math.max(0,at-p.start-actionTime);
-          plan();updatePosition();sound();
+          // Keep the existing instruction time and resume audio at the next step.
+          if(audio.muted){soundId++;waiting=false;audio.pause()}
         };
         document.onkeydown=e=>{if(quiz.open)return;wake();if(e.key.toLowerCase()==='f'&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&!$('full').hidden)$('full').click();if(e.target.matches('input,select,button'))return;
           if(e.key===' '){e.preventDefault();toggle()}if(e.key==='ArrowLeft')jump(index-1);if(e.key==='ArrowRight')jump(index+1)};

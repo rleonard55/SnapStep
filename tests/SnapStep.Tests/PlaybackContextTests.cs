@@ -295,18 +295,20 @@ public sealed partial class StudioWorkflowTests
                 Assert.Equal(.18, studio.Music.Selection.Volume);
                 Assert.Equal(.62, studio.Music.Selection.SpeechVolume);
                 Push(studio.Narrate);
-                studio.Seek.Value = .1;
+                var typingStep = studio.Seek.Segments[0];
+                double actionStart = typingStep.End - typingStep.Step.Seconds;
+                studio.Seek.Value = actionStart + .1;
                 var field = studio.RecordingOverlay.Children.OfType<Border>().Single(b => b.Child is TextBlock);
                 var value = (TextBlock)field.Child;
                 Assert.Equal(Visibility.Visible, field.Visibility);
                 Assert.Equal("", value.Text);
-                studio.Seek.Value = 2;
+                studio.Seek.Value = actionStart + 2;
                 if (SystemParameters.ClientAreaAnimation) Assert.Equal("1▏", value.Text);
                 RenderStudio(studio, "typing-middle");
-                studio.Seek.Value = 3.9;
+                studio.Seek.Value = actionStart + 3.9;
                 Assert.Equal("123", value.Text);
                 Assert.Equal(HorizontalAlignment.Right, value.HorizontalAlignment);
-                studio.Seek.Value = .2;
+                studio.Seek.Value = actionStart + .2;
                 Assert.Equal("", value.Text);
                 RenderStudio(studio, "typing-start");
             }

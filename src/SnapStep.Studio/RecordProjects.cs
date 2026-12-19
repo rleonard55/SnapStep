@@ -202,7 +202,6 @@ public partial class MainWindow
         Music.Selection = MusicSelection.NewGuide;
         SaveMusicSelection();
         voiceEnabled = choices.Narration.IsChecked == true;
-        VoiceTimingChanged();
         UpdateVoiceToggle();
         if (voiceEnabled) PrepareNarration();
     }

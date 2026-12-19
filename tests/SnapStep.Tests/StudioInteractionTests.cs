@@ -190,13 +190,24 @@ public sealed partial class StudioWorkflowTests
             Assert.Equal(pausedPose, studio.SampleStage.RenderTransform.Value);
             Push(studio.PlayButton);
             Assert.Equal(3, requests.Count);
+            var narratedPlan = studio.Seek.Segments;
+            var beforeMute = ScrubberPosition();
             Push(studio.Narrate);
+            Assert.Same(narratedPlan, studio.Seek.Segments);
+            Assert.Equal(beforeMute, ScrubberPosition());
             requests[2].SetResult(false);
-            for (int i = 0; i < 30 && studio.ActionPosition == 0; i++) await Task.Delay(50);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            while (studio.ActionPosition == 0) await Task.Delay(50, timeout.Token);
             Assert.True(studio.ActionPosition > 0);
             Assert.Equal(originalEdges, studio.Seek.Boundaries.ToArray());
             Assert.True(studio.Seek.Value > paused);
+            var mutedPlan = studio.Seek.Segments;
+            var beforeUnmute = ScrubberPosition();
             Push(studio.Narrate);
+            Assert.Same(mutedPlan, studio.Seek.Segments);
+            Assert.Equal(beforeUnmute, ScrubberPosition());
+            Assert.Equal(3, requests.Count);
+            while (requests.Count == 3) await Task.Delay(50, timeout.Token);
             Assert.Equal(4, requests.Count);
             double frozen = studio.Seek.Value;
             requests[3].SetResult(false);
@@ -209,8 +220,49 @@ public sealed partial class StudioWorkflowTests
             Push(studio.RestartButton);
             Assert.Equal(0, studio.Seek.Value);
             studio.Close();
+
+            (double Position, double Duration, double Thumb, string Time, double Action) ScrubberPosition() =>
+                (studio.Seek.Value, studio.Seek.Maximum, studio.Seek.Indicator, studio.TimeLabel.Text, studio.ActionPosition);
         }
         finally { folder.Delete(true); }
+    });
+
+    [Fact]
+    public Task NarrationToggleKeepsTheScrubberPositionAndTimingWhilePaused() => Sta(() =>
+    {
+        var folder = Directory.CreateTempSubdirectory("SnapStep_mute_scrubber_");
+        try
+        {
+            using var profile = new LocalProfile(folder.FullName);
+            var studio = new MainWindow(profile, false);
+            try
+            {
+                new System.Windows.Interop.WindowInteropHelper(studio).EnsureHandle();
+                studio.SwitchTo(null);
+                var spans = studio.Seek.Segments;
+                var edges = studio.Seek.Boundaries;
+                void VerifyToggle()
+                {
+                    var before = (studio.Seek.Value, studio.Seek.Maximum, studio.Seek.Indicator, studio.TimeLabel.Text,
+                        studio.StepNumber.Text, studio.ActionPosition);
+                    Push(studio.Narrate);
+                    Assert.Same(spans, studio.Seek.Segments);
+                    Assert.Same(edges, studio.Seek.Boundaries);
+                    Assert.Equal(before, (studio.Seek.Value, studio.Seek.Maximum, studio.Seek.Indicator, studio.TimeLabel.Text,
+                        studio.StepNumber.Text, studio.ActionPosition));
+                }
+                VerifyToggle();
+                Assert.False(studio.Narrate.IsChecked);
+                VerifyToggle();
+                studio.Seek.Value = spans[1].End - .25;
+                Assert.True(studio.ActionPosition > 0);
+                VerifyToggle();
+                VerifyToggle();
+            }
+            finally { studio.Close(); }
+        }
+        finally { folder.Delete(true); }
+        return Task.CompletedTask;
     });
 
     [Fact]

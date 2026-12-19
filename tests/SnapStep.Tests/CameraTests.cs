@@ -160,7 +160,7 @@ public sealed partial class StudioWorkflowTests
                 Assert.Equal(32, editorRing.Width);
                 foreach (var index in new[] { 0, 1 })
                 {
-                    studio.Seek.Value = studio.Seek.Segments[index].Start + 1.6;
+                    studio.Seek.Value = studio.Seek.Segments[index].End - pages[index].VideoSeconds(0) + 1.6;
                     Push(studio.PlayButton);
                     await Task.Delay(100);
                     var rootView = (FrameworkElement)studio.Content;
