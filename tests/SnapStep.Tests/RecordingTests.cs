@@ -27,6 +27,8 @@ public sealed class RecordingTests
         Assert.StartsWith("Welcome to this walkthrough. Find an article.", scripts[0]);
         Assert.Equal("Select the “Search” button.", scripts[1]);
         Assert.Equal("Type the example shown into the “Search Wikipedia” field.", scripts[2]);
+        Assert.Equal("Enter text in the “Search Wikipedia” field.",
+            SlideNarration.TrainingDraft(capture.Timeline.Steps[2] with { Demo = null }));
         Assert.Equal("Press Escape.", scripts[3]);
         Assert.Equal("Double-click the highlighted spot.", scripts[4]);
         Assert.Equal("Compare your screen with the result shown here.", scripts[5]);

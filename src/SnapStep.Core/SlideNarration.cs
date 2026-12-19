@@ -45,7 +45,9 @@ public static class SlideNarration
         {
             "Result" when instruction == Recording.ResultInstruction => "Compare your screen with the result shown here.",
             "Type text" when instruction.StartsWith(typing, StringComparison.Ordinal) =>
-                "Type the example shown into " + instruction[typing.Length..],
+                (string.IsNullOrEmpty(step.Demo?.Input) ? "Enter text in " : "Type the example shown into ") + instruction[typing.Length..],
+            "Type text" when instruction == "Type the expression shown." && string.IsNullOrEmpty(step.Demo?.Input) =>
+                "Enter an expression in the calculator.",
             "Shortcut" => instruction switch
             {
                 "Press Ctrl + S." => "Press Control plus S.",
