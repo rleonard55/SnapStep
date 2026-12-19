@@ -7,7 +7,15 @@ namespace SnapStep.Studio;
 
 internal sealed record SoundCue(string File, double At, double Volume)
 {
-    internal string AssetPath => Path.Combine(AppContext.BaseDirectory, "Assets", "Sounds", File);
+    internal string AssetPath
+    {
+        get
+        {
+            var local = Path.Combine(AppContext.BaseDirectory, "Assets", "Sounds", File);
+            return System.IO.File.Exists(local) ? local : Path.Combine(AppContext.BaseDirectory, "Assets", "ActionSounds", File);
+        }
+    }
+
     internal bool Available => System.IO.File.Exists(AssetPath);
 }
 

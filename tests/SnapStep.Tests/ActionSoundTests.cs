@@ -187,6 +187,22 @@ public sealed partial class StudioWorkflowTests
     };
 
     [Fact]
+    public void StandardBuildIncludesEveryActionSound()
+    {
+        var demo = Demonstration.DefaultFor(Snapshot.Sample().Steps[0], null);
+        var cues = new[] { Gesture.Click, Gesture.DoubleClick, Gesture.ScrollDown, Gesture.Drag, Gesture.TypeText, Gesture.Shortcut }
+            .SelectMany(gesture => ActionSounds.Schedule(demo with { Action = gesture, Input = ExampleInput(gesture) }, 3))
+            .Append(ActionSounds.Completion);
+        foreach (var cue in cues)
+        {
+            var bundled = Path.Combine(AppContext.BaseDirectory, "Assets", "ActionSounds", cue.File);
+            Assert.True(File.Exists(bundled), $"Missing built-in action sound {cue.File}.");
+            var local = Path.Combine(AppContext.BaseDirectory, "Assets", "Sounds", cue.File);
+            Assert.Equal(File.Exists(local) ? local : bundled, cue.AssetPath);
+        }
+    }
+
+    [Fact]
     public Task MissingOptionalSoundsDoNotPreventReplayExport() => Sta(async () =>
     {
         var root = Directory.CreateTempSubdirectory("SnapStep_optional_audio_");

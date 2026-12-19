@@ -2,11 +2,9 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
-using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
-using System.Windows.Shapes;
 using SnapStep.Core;
 
 namespace SnapStep.Studio;
@@ -104,7 +102,7 @@ public partial class MainWindow
         refresh.Width = refresh.Height = 35;
         refresh.Padding = new(0);
         refresh.Margin = new(4, 0, 0, 0);
-        refresh.Content = ButtonIcon(refresh, "M13,1 V5 H9 M13,5 A5.5,5.5 0 1 0 13,10");
+        refresh.Content = OutlineIcon(refresh, "M13,1 V5 H9 M13,5 A5.5,5.5 0 1 0 13,10");
         var description = Text("", 13, false, Muted);
         description.Margin = new(0, 10, 0, 6);
         description.MinHeight = 36;
@@ -282,7 +280,7 @@ public partial class MainWindow
             };
             var caption = key == SourceMode.CleanBrowser ? "Clean browser" : key.ToString();
             button.Content = new StackPanel { Orientation = Orientation.Horizontal, Children =
-                { ButtonIcon(button, icon), new TextBlock { Text = caption, Margin = new(7, 0, 0, 0) } } };
+                { OutlineIcon(button, icon), new TextBlock { Text = caption, Margin = new(7, 0, 0, 0) } } };
             AutomationProperties.SetName(button, caption);
             button.MinWidth = 98;
             button.Margin = new(0, 0, 7, 0);
@@ -418,14 +416,5 @@ public partial class MainWindow
             SourceMode.CleanBrowser => choices.BrowserSession!.Target,
             _ => WindowTarget.ForArea(region!)
         };
-    }
-
-    private static Viewbox ButtonIcon(Button button, string path)
-    {
-        var outline = new Path { Data = Geometry.Parse(path), StrokeThickness = 1.5,
-            StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round };
-        outline.SetBinding(Shape.StrokeProperty, new Binding(nameof(Foreground)) { Source = button });
-        return new Viewbox { Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center,
-            Child = new Canvas { Width = 16, Height = 16, Children = { outline } } };
     }
 }

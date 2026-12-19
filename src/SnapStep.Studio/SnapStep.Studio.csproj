@@ -19,6 +19,7 @@
     <PublishReadyToRunExclude Include="Microsoft.Windows.SDK.NET.dll" />
     <Resource Include="Assets\SnapStep.ico" />
     <Resource Include="Assets\SnapStep.png" />
+    <None Update="Assets/ActionSounds/*.wav;Assets/ActionSounds/*.mp3" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Assets/Guides/Getting started with SnapStep.snapstep" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"
              Condition="Exists('Assets/Guides/Getting started with SnapStep.snapstep')" />
     <None Remove="Assets/Sounds/mouse_click.wav" />

@@ -106,28 +106,35 @@ public partial class MainWindow
     private void ConfigureStepRow(Button button, Step step, int index)
     {
         var menu = new ContextMenu { FontFamily = FontFamily };
-        void Option(string label, Action run, bool enabled = true)
+        void Option(string label, string icon, Action run, bool enabled = true)
         {
             var option = new MenuItem { Header = label, IsEnabled = enabled && timeline.Pending == null };
+            option.Icon = OutlineIcon(option, icon);
             option.Click += (_, _) => run();
             menu.Items.Add(option);
         }
         bool room = timeline.Current.Steps.Length < Timeline.MaxSteps;
-        Option("Insert before", () => EditStep(step.Id, "insertStep", "before"), room);
-        Option("Insert after", () => EditStep(step.Id, "insertStep", "after"), room);
-        Option("Duplicate step", () => EditStep(step.Id, "duplicateStep", "after"), room);
+        Option("Insert before", "M5,4 H11 M8,1 V7 M2,10 H14 V14 H2 Z",
+            () => EditStep(step.Id, "insertStep", "before"), room);
+        Option("Insert after", "M2,2 H14 V6 H2 Z M5,12 H11 M8,9 V15",
+            () => EditStep(step.Id, "insertStep", "after"), room);
+        Option("Duplicate step", "M5,5 H14 V14 H5 Z M2,11 V2 H11",
+            () => EditStep(step.Id, "duplicateStep", "after"), room);
         if (projectFile != null && !step.IsTitleCard)
         {
             menu.Items.Add(new Separator());
-            Option("Re-record step…", () => ReRecord(step.Id, range: false));
-            Option("Re-record range…", () => ReRecord(step.Id, range: true),
+            Option("Re-record step…", "M13.5,2.5 V6 H10 M13.5,6 A5.75,5.75 0 1 0 13.3,10.5 " +
+                "M9.25,8 A1.25,1.25 0 1 1 6.75,8 A1.25,1.25 0 1 1 9.25,8", () => ReRecord(step.Id, range: false));
+            Option("Re-record range…", "M2,10 V2 H11 M6,5 H14 V14 H6 Z " +
+                "M11.5,9.5 A1.5,1.5 0 1 1 8.5,9.5 A1.5,1.5 0 1 1 11.5,9.5", () => ReRecord(step.Id, range: true),
                 index + 1 < timeline.Current.Steps.Length && !timeline.Current.Steps[index + 1].IsTitleCard);
         }
         menu.Items.Add(new Separator());
-        Option("Move up", () => MoveStep(step.Id, index - 1), index > 0);
-        Option("Move down", () => MoveStep(step.Id, index + 1), index < timeline.Current.Steps.Length - 1);
+        Option("Move up", "M3,7 L8,2 L13,7 M8,2 V14", () => MoveStep(step.Id, index - 1), index > 0);
+        Option("Move down", "M3,9 L8,14 L13,9 M8,2 V14", () => MoveStep(step.Id, index + 1), index < timeline.Current.Steps.Length - 1);
         menu.Items.Add(new Separator());
-        Option("Delete step", () => EditStep(step.Id, "deleteStep", "delete"), CanDelete(step));
+        Option("Delete step", "M2,4 H14 M6,4 V2 H10 V4 M4,4 L5,14 H11 L12,4 M8,7 V11",
+            () => EditStep(step.Id, "deleteStep", "delete"), CanDelete(step));
         button.ContextMenu = menu;
 
         // Keep the drag inside Studio. The button already captures the mouse for a normal click.

@@ -1,6 +1,6 @@
 # SnapStep 2.0
 
-Download the [Windows x64 installer from GitHub Releases](https://github.com/rleonard55/SnapStep/releases/latest). To build from source, use the .NET 10 SDK on Windows x64 and follow the [build and test commands](docs/ASSISTANT.md#build-and-verification) and [installer packaging instructions](docs/ASSISTANT.md#windows-installer). A standard build runs without optional action sounds and background music. The bundled Getting Started demo includes its own narration.
+Download the [Windows x64 installer from GitHub Releases](https://github.com/rleonard55/SnapStep/releases/latest). To build from source, use the .NET 10 SDK on Windows x64 and follow the [build and test commands](docs/ASSISTANT.md#build-and-verification) and [installer packaging instructions](docs/ASSISTANT.md#windows-installer). Standard builds include built-in action sounds. Background music and local sound overrides are optional. The bundled Getting Started demo includes its own narration.
 
 The editor follows the Windows app theme and starts with no project open. Choose **Open demo project** on the home screen to see a walkthrough captured in SnapStep. Press **Play** to watch it or edit your local copy to practice. The demo is also available under **Settings → Projects**. Use synthetic windows and approved training content. This build does not publish tutorials or connect to ServiceNow.
 

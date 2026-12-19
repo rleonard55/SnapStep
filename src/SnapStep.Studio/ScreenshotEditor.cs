@@ -144,7 +144,7 @@ public partial class MainWindow
         Button IconAction(string label, string outline, bool primary = false, string? caption = null)
         {
             var button = ActionButton("", primary);
-            var icon = ButtonIcon(button, outline);
+            var icon = OutlineIcon(button, outline);
             button.Content = caption == null ? icon : new StackPanel { Orientation = Orientation.Horizontal, Children =
                 { icon, new TextBlock { Text = caption, Margin = new(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center } } };
             button.Width = caption == null ? 35 : double.NaN;

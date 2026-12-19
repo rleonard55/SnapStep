@@ -1,7 +1,9 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Documents;
 using System.Windows.Media;
+using System.Windows.Shapes;
 using SnapStep.Core;
 using Path = System.Windows.Shapes.Path;
 
@@ -44,6 +46,15 @@ public partial class MainWindow
             StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round
         });
         return new Viewbox { Child = canvas, Width = size, Height = size, Margin = new(0, 0, 5, 0), IsHitTestVisible = false };
+    }
+
+    private static Viewbox OutlineIcon(Control control, string path)
+    {
+        var outline = new Path { Data = Geometry.Parse(path), StrokeThickness = 1.5,
+            StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round };
+        outline.SetBinding(Shape.StrokeProperty, new Binding(nameof(Foreground)) { Source = control });
+        return new Viewbox { Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center,
+            Child = new Canvas { Width = 16, Height = 16, Children = { outline } } };
     }
 
     private static int DisplaySeconds(Step step) => step.IsTitleCard ? TitleCard.MinimumSeconds(step.Seconds) : step.Seconds;
