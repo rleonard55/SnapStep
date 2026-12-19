@@ -1,8 +1,46 @@
 #requires -Version 7.2
 # Build from a fresh, self-contained publish. Never harvest an installed app or a user's profile.
-param([switch]$IncludeLocalAudio)
+param(
+    [switch]$IncludeLocalAudio,
+    [ValidatePattern('^[A-Fa-f0-9]{40}$')][string]$SigningThumbprint,
+    [uri]$TimestampServer = 'https://timestamp.digicert.com'
+)
 
 $ErrorActionPreference = 'Stop'
+$signTool = $null
+$certificateStoreArgs = @()
+if ($SigningThumbprint) {
+    if (!$TimestampServer.IsAbsoluteUri -or $TimestampServer.Scheme -ne 'https') {
+        throw 'Specify an HTTPS RFC 3161 timestamp server.'
+    }
+    $now = Get-Date
+    $stores = foreach ($store in 'Cert:\CurrentUser\My', 'Cert:\LocalMachine\My') {
+        $certificate = Get-ChildItem -LiteralPath $store -CodeSigningCert | Where-Object {
+            $_.Thumbprint -eq $SigningThumbprint -and $_.HasPrivateKey -and $_.NotBefore -le $now -and $_.NotAfter -gt $now
+        } | Select-Object -First 1
+        if ($certificate) { $store }
+    }
+    $certificateStore = $stores | Select-Object -First 1
+    if (!$certificateStore) { throw 'The selected Windows code-signing certificate is unavailable, expired, or missing its private key.' }
+    if ($certificateStore -eq 'Cert:\LocalMachine\My') { $certificateStoreArgs += '/sm' }
+    $signTool = (Get-Command signtool.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+    if (!$signTool) {
+        $sdk = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
+        $signTool = Get-ChildItem -LiteralPath $sdk -Directory -ErrorAction SilentlyContinue |
+            Where-Object Name -match '^\d+\.\d+\.\d+\.\d+$' |
+            Sort-Object { [version]$_.Name } -Descending | ForEach-Object { Join-Path $_.FullName 'x64\signtool.exe' } |
+            Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+    }
+    if (!$signTool) { throw 'Install SignTool from the Windows SDK or place it on PATH.' }
+}
+
+function Sign-ReleaseFile([string]$path) {
+    & $signTool sign /s My @certificateStoreArgs /sha1 $SigningThumbprint /fd SHA256 /tr $TimestampServer.AbsoluteUri /td SHA256 $path
+    if ($LASTEXITCODE) { throw "Signing failed for $(Split-Path -Leaf $path)." }
+    & $signTool verify /pa /tw $path
+    if ($LASTEXITCODE) { throw "Signature or timestamp verification failed for $(Split-Path -Leaf $path)." }
+}
+
 $root = Split-Path -Parent $PSScriptRoot
 $project = Join-Path $root 'src\SnapStep.Studio\SnapStep.Studio.csproj'
 $properties = ([xml](Get-Content -Raw -LiteralPath $project)).Project.PropertyGroup
@@ -37,15 +75,23 @@ if (!$IncludeLocalAudio -and (Test-Path -LiteralPath (Join-Path $app 'Assets\Sou
 if (!(Test-Path -LiteralPath (Join-Path $app 'Assets\Guides\Getting started with SnapStep.snapstep') -PathType Leaf)) {
     throw 'The Getting started walkthrough is missing from the publish.'
 }
+if ($signTool) {
+    foreach ($nameToSign in 'SnapStep.exe','SnapStep.dll','SnapStep.Core.dll') {
+        Sign-ReleaseFile (Join-Path $app $nameToSign)
+    }
+}
 
 # A new process releases all Windows Installer COM handles before the package is verified.
 & (Join-Path $PSHOME 'pwsh.exe') -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'New-SnapStepMsi.ps1') -Stage $stage -PackageName $name -Version $msiVersion
 if ($LASTEXITCODE) { throw 'MSI creation failed.' }
+if ($signTool) { Sign-ReleaseFile $msi }
 & (Join-Path $PSHOME 'pwsh.exe') -NoProfile -NonInteractive -File (Join-Path $root 'tests\Check-Installer.ps1') -Package $msi -Source $app
 if ($LASTEXITCODE) { throw 'MSI verification failed.' }
 
 $final = Join-Path $output $name
+[string]$signatureStatus = if ($signTool) { 'Signed and timestamped' } else { 'Unsigned' }
 [IO.File]::Move($msi, $final, $true)
+Write-Output "$signatureStatus installer."
 Get-FileHash -LiteralPath $final -Algorithm SHA256 | Format-List Path,Hash
 
 # The validated MSI is self-contained. Only discard this run's private staging folder.

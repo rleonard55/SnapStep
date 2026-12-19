@@ -8,6 +8,7 @@ namespace SnapStep.Studio;
 internal sealed record AssistantPreferences(string? ModelSlug = null, bool ReviewFirst = false,
     AssistantProvider Provider = AssistantProvider.ChatGpt, string? GeminiModel = null, string? ClaudeModel = null);
 internal sealed record EdgeVoiceCatalog(DateTimeOffset FetchedAt, EdgeVoice[] Voices);
+internal sealed record PlaybackVolume(int Master = 100, int Effects = 100, bool ActionSounds = true);
 
 // The training project and recordings are independent. Images follow the session's screenshot setting.
 public sealed class LocalProfile : IDisposable
@@ -35,9 +36,12 @@ public sealed class LocalProfile : IDisposable
     private static string MusicKey(Guid? id) => "music-" + (id?.ToString("N") ?? "sample");
     internal MusicSelection ReadMusic(Guid? id) => Read<MusicSelection>(MusicKey(id), 4096) ?? MusicSelection.Default;
     internal void SaveMusic(Guid? id, MusicSelection selection) => Save(MusicKey(id), selection);
-    private sealed record PlaybackVolume(int Master);
-    internal int ReadMasterVolume() => Math.Clamp(Read<PlaybackVolume>("playback-volume", 4096)?.Master ?? 100, 0, 100);
-    internal void SaveMasterVolume(int level) => Save("playback-volume", new PlaybackVolume(level));
+    internal PlaybackVolume ReadPlaybackVolume()
+    {
+        var volume = Read<PlaybackVolume>("playback-volume", 4096) ?? new PlaybackVolume();
+        return volume with { Master = Math.Clamp(volume.Master, 0, 100), Effects = Math.Clamp(volume.Effects, 0, 100) };
+    }
+    internal void SavePlaybackVolume(PlaybackVolume volume) => Save("playback-volume", volume);
     internal string FolderName => new DirectoryInfo(directory).Name;
     internal bool IsFolder(string path) => string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)),
         Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)), StringComparison.OrdinalIgnoreCase);

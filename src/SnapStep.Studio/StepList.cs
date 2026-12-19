@@ -1,8 +1,9 @@
 using System.Globalization;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
-using System.Windows.Media;
 using SnapStep.Core;
 
 namespace SnapStep.Studio;
@@ -51,23 +52,6 @@ public partial class MainWindow
         });
     });
 
-    private FrameworkElement StepGrip(int index)
-    {
-        var dots = new GeometryGroup();
-        foreach (double x in new[] { 2d, 7d, 12d })
-            foreach (double y in new[] { 2d, 7d }) dots.Children.Add(new EllipseGeometry(new(x, y), 1.25, 1.25));
-        return new Border
-        {
-            Height = 26, VerticalAlignment = VerticalAlignment.Center, Background = Brushes.Transparent,
-            Cursor = Cursors.SizeNS, ToolTip = $"Drag to move step {index + 1}",
-            Child = new System.Windows.Shapes.Path
-            {
-                Data = dots, Fill = Muted, HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center
-            }
-        };
-    }
-
     private Button InsertBetween(Step preceding, int index)
     {
         var insert = new Button
@@ -82,9 +66,27 @@ public partial class MainWindow
 
     private Grid StepCard(Button select, Step step, int index)
     {
-        ConfigureStepRow(select, step, index);
+        var menu = ConfigureStepRow(select, step, index);
+        var more = new Button
+        {
+            Style = (Style)FindResource("StepActions"), ContextMenu = menu,
+            ToolTip = "More actions", IsEnabled = timeline.Pending == null
+        };
+        more.Content = OutlineIcon(more, "M4,6 L8,10 L12,6");
+        AutomationProperties.SetName(more, $"More actions for step {index + 1}");
+        more.Click += (_, _) =>
+        {
+            menu.PlacementTarget = more;
+            menu.Placement = PlacementMode.Bottom;
+            menu.IsOpen = true;
+        };
+        menu.Closed += (_, _) =>
+        {
+            menu.ClearValue(ContextMenu.PlacementTargetProperty);
+            menu.ClearValue(ContextMenu.PlacementProperty);
+        };
         // The grid also hosts the insertion marker while dragging.
-        return new Grid { Children = { select } };
+        return new Grid { Children = { select, more } };
     }
 
     private bool draggingStep;
@@ -103,7 +105,7 @@ public partial class MainWindow
 
     internal static int DropIndex(int from, int gap) => gap > from ? gap - 1 : gap;
 
-    private void ConfigureStepRow(Button button, Step step, int index)
+    private ContextMenu ConfigureStepRow(Button button, Step step, int index)
     {
         var menu = new ContextMenu { FontFamily = FontFamily };
         void Option(string label, string icon, Action run, bool enabled = true)
@@ -176,5 +178,6 @@ public partial class MainWindow
                 MoveStep(step.Id, destination);
         };
         button.LostMouseCapture += (_, _) => ClearStepDrag();
+        return menu;
     }
 }

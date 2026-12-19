@@ -13,10 +13,12 @@ public partial class MainWindow
     internal readonly Slider MasterVolumeSlider = VolumeLevel(0);
     internal readonly Slider NarrationVolumeSlider = VolumeLevel(1);
     internal readonly Slider MusicVolumeSlider = VolumeLevel(1);
+    internal readonly Slider EffectsVolumeSlider = VolumeLevel(0);
     internal double MasterGain => MasterVolumeSlider.Value / 100;
-    private int savedMasterLevel = 100;
+    internal double EffectsGain => MasterGain * EffectsVolumeSlider.Value / 100;
+    private PlaybackVolume savedPlaybackVolume = new();
     private bool settingVolume;
-    internal readonly ComboBox TrackPicker = new() { ItemsSource = MusicSelection.Tracks };
+    internal readonly ComboBox TrackPicker = new() { ItemsSource = MusicSelection.AvailableTracks };
     internal readonly ComboBox VoicePicker = new() { MaxDropDownHeight = 255 };
     private readonly TextBlock voiceHint = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new(0, 7, 0, 4) };
     private readonly StackPanel voiceControls = new();
@@ -81,7 +83,7 @@ public partial class MainWindow
         AutomationProperties.SetName(VoicePicker, "Narrator voice");
         TrackPicker.SelectionChanged += (_, _) =>
         {
-            if (!HasProject || TrackPicker.SelectedItem is not string track || track == Music.Selection.Track) return;
+            if (!HasProject || TrackPicker.SelectedItem is not string track || track == Music.Selection.DisplayTrack) return;
             Music.SelectTrack(track);
             SaveMusicSelection();
         };
@@ -109,7 +111,7 @@ public partial class MainWindow
     private void ConfigureVolume()
     {
         var body = new StackPanel();
-        var sliders = new[] { MasterVolumeSlider, NarrationVolumeSlider, MusicVolumeSlider };
+        var sliders = new[] { MasterVolumeSlider, NarrationVolumeSlider, MusicVolumeSlider, EffectsVolumeSlider };
         void Row(string label, Slider slider)
         {
             AutomationProperties.SetName(slider, label + " volume");
@@ -136,8 +138,13 @@ public partial class MainWindow
         Row("Narration", NarrationVolumeSlider);
         body.Children.Add(voiceControls);
         Divider();
-        Row("Music", MusicVolumeSlider);
-        body.Children.Add(TrackPicker);
+        Row("Effects", EffectsVolumeSlider);
+        if (MusicSelection.AvailableTracks.Length > 1)
+        {
+            Divider();
+            Row("Music", MusicVolumeSlider);
+            body.Children.Add(TrackPicker);
+        }
         var panel = new Border { Child = body, Width = 300, CornerRadius = new(9), Padding = new(14, 12, 14, 14),
             BorderThickness = new(1), Margin = new(0, 0, 0, 4) };
         panel.SetResourceReference(Border.BackgroundProperty, "Surface");
@@ -204,6 +211,7 @@ public partial class MainWindow
             if (!settingVolume && HasProject)
                 Music.Selection = Music.Selection with { Level = (int)MusicVolumeSlider.Value };
         };
+        EffectsVolumeSlider.ValueChanged += (_, _) => ApplyPlaybackLevels();
         volumePopup.Closed += (_, _) =>
         {
             TrackPicker.IsDropDownOpen = VoicePicker.IsDropDownOpen = false;
@@ -221,9 +229,11 @@ public partial class MainWindow
             }), true);
             slider.KeyUp += (_, _) => SaveVolumes();
         }
-        try { savedMasterLevel = profile.ReadMasterVolume(); }
-        catch (Exception ex) when (ProjectFailure(ex)) { savedMasterLevel = 100; }
-        MasterVolumeSlider.Value = savedMasterLevel;
+        try { savedPlaybackVolume = profile.ReadPlaybackVolume(); }
+        catch (Exception ex) when (ProjectFailure(ex)) { savedPlaybackVolume = new(); }
+        MasterVolumeSlider.Value = savedPlaybackVolume.Master;
+        EffectsVolumeSlider.Value = savedPlaybackVolume.Effects;
+        PlaybackSounds.IsChecked = savedPlaybackVolume.ActionSounds;
         Deactivated += (_, _) => volumePopup.IsOpen = false;
         Closed += (_, _) => { leave.Stop(); volumePopup.IsOpen = false; };
     }
@@ -232,21 +242,26 @@ public partial class MainWindow
     {
         reader.Volume = Music.Selection.SpeechVolume * MasterGain;
         musicPlayer?.SetVolume(Music.Selection.Volume * MasterGain);
-        if (effects != null) effects.MasterGain = MasterGain;
+        if (effects != null) effects.MasterGain = EffectsGain;
     }
 
     internal void SaveVolumes()
     {
         SaveMusicSelection();
-        int level = (int)MasterVolumeSlider.Value;
-        if (level == savedMasterLevel) return;
+        SavePlaybackVolume();
+    }
+
+    private void SavePlaybackVolume()
+    {
+        var volume = new PlaybackVolume((int)MasterVolumeSlider.Value, (int)EffectsVolumeSlider.Value, PlaybackSounds.IsChecked == true);
+        if (volume == savedPlaybackVolume) return;
         try
         {
-            profile.SaveMasterVolume(level);
-            savedMasterLevel = level;
+            profile.SavePlaybackVolume(volume);
+            savedPlaybackVolume = volume;
         }
         catch (Exception ex) when (ProjectFailure(ex))
-        { Show("Master volume changed for this session. Could not save it on this device.", true); }
+        { Show("Playback settings changed for this session. Could not save them on this device.", true); }
     }
 
     private void SyncVolumeSliders(MusicSelection mix)

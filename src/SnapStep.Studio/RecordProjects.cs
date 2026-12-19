@@ -377,7 +377,7 @@ public partial class MainWindow
             recordingBubble = recordingMarker = null;
             Add(new Image { Source = TitleArtwork.Draw(TitleInput.Text, Instruction.Text, draftDesign),
                 Width = width, Height = height, Stretch = Stretch.Fill }, x0, y0);
-            Source.Text = "Title card";
+            StepDetails.Text = $"Title card · {step.Seconds} sec" + (step.Hidden ? " · Hidden" : "");
             return;
         }
         if (step.Visual is { } art)
@@ -410,7 +410,7 @@ public partial class MainWindow
         if (point.Gesture == Gesture.Result)
         {
             recordingBubble = recordingMarker = null;
-            Source.Text = $"{step.Evidence}   ·   Final screen   ·   {point.Width} × {point.Height}";
+            StepDetails.Text = $"{step.Evidence} · Final screen · {point.Width} × {point.Height}" + (step.Hidden ? " · Hidden" : "");
             if (Instruction.Text != Recording.ResultInstruction)
             {
                 var caption = new Border { Background = Palette("Surface"), Padding = new(12, 7, 12, 7),
@@ -449,6 +449,7 @@ public partial class MainWindow
         number.TextWrapping = TextWrapping.NoWrap;
         Add(recordingMarker = new Border { Child = number, Width = 26, Height = 26, Background = ColorBrush("#6542A8"),
             CornerRadius = new(13), IsHitTestVisible = false }, card.X + 8, card.Y + (card.Height - 26) / 2);
-        Source.Text = $"{step.Evidence}   ·   {ActionName(demo.Action)}   ·   {point.Milliseconds / 1000d:0.0} s   ·   {point.Width} × {point.Height}";
+        StepDetails.Text = $"{step.Evidence} · {ActionName(demo.Action)} · {point.Milliseconds / 1000d:0.0} s · {point.Width} × {point.Height}" +
+            (step.Hidden ? " · Hidden" : "");
     }
 }

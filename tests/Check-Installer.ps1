@@ -122,8 +122,10 @@ foreach ($handler in '','SnapStep.Project','Existing.Editor') {
 Write-Output 'Verified Windows Installer file association, scope, command quoting, shortcut and component selection.'
 Write-Output 'Verified scoped close and post-commit relaunch conditions without invoking the upgrade.'
 
-# /a is an administrative image extraction. No app, shortcuts or file types are installed.
-$target = Join-Path (Split-Path -Parent $Package) ('check-' + [guid]::NewGuid().ToString('N'))
+# Windows Installer can reject deep extraction paths even when the source package is readable.
+# /a extracts an administrative image without installing the app.
+$work = [IO.Directory]::CreateTempSubdirectory('ss-msi-')
+$target = Join-Path $work.FullName 'image'
 $log = "$target.log"
 $process = Start-Process -FilePath "$env:SystemRoot\System32\msiexec.exe" -WindowStyle Hidden -Wait -PassThru -ArgumentList (
     '/a "{0}" /qn /norestart TARGETDIR="{1}" /L*v "{2}"' -f $Package,$target,$log)
@@ -156,3 +158,10 @@ foreach ($file in $expected) {
     Assert-Installer ((Get-FileHash -LiteralPath $file.FullName).Hash -eq (Get-FileHash -LiteralPath $copy).Hash) "Payload mismatch at $relative"
 }
 Write-Output "Verified all $($actual.Count) extracted files with SHA-256."
+
+$verified = Get-Item -LiteralPath $work.FullName
+$tempRoot = [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath([IO.Path]::GetTempPath()))
+if ($verified.FullName -eq $work.FullName -and $verified.Parent.FullName -eq $tempRoot -and
+    !($verified.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+    Remove-Item -LiteralPath $verified.FullName -Recurse -Force
+}

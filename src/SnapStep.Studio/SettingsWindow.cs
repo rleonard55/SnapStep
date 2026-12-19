@@ -17,6 +17,7 @@ public partial class MainWindow
         }
         UpdateMcp();
         InstalledVersion.Text = $"SnapStep {CurrentRelease}";
+        ShowReleaseAction("");
         var dialog = PanelWindow("SnapStep Settings", 780, 550, out var root);
         dialog.MinWidth = 540;
         dialog.MinHeight = 400;

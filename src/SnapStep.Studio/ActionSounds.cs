@@ -12,7 +12,9 @@ internal sealed record SoundCue(string File, double At, double Volume)
         get
         {
             var local = Path.Combine(AppContext.BaseDirectory, "Assets", "Sounds", File);
-            return System.IO.File.Exists(local) ? local : Path.Combine(AppContext.BaseDirectory, "Assets", "ActionSounds", File);
+            // Keep existing override filenames while the bundled recordings use lossless WAV.
+            return System.IO.File.Exists(local) ? local :
+                Path.Combine(AppContext.BaseDirectory, "Assets", "ActionSounds", Path.ChangeExtension(File, ".wav"));
         }
     }
 

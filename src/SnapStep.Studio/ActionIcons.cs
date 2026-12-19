@@ -71,7 +71,7 @@ public partial class MainWindow
         label.TextWrapping = TextWrapping.NoWrap;
         label.TextTrimming = TextTrimming.CharacterEllipsis;
         if (item.Hidden || NavigatorWidth.Width.Value > 200)
-            label.Inlines.Add(new Run(item.Hidden ? "  ·  Hidden" : $"  ·  {DisplaySeconds(item)}s")
+            label.Inlines.Add(new Run((action.Length == 0 ? "" : "  ·  ") + (item.Hidden ? "Hidden" : $"{DisplaySeconds(item)}s"))
                 { Foreground = Muted, FontWeight = FontWeights.Normal });
         line.Children.Add(label);
         return line;

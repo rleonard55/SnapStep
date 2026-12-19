@@ -14,26 +14,36 @@ internal sealed record MusicSelection(string Track, int Level,
     internal static readonly string[] Tracks = ["Off", "Soft Focus", "Silent Horizon", "Professional Learning", "Tech Pulse"];
     internal static readonly MusicSelection NewGuide = new("Professional Learning", 5);
     internal static readonly MusicSelection Default = new("Off", NewGuide.Level);
-    internal string TrackToEnable => ResumeTrack is { } name && name != "Off" && Tracks.Contains(name)
-        ? name : NewGuide.Track;
+    internal static readonly string[] AvailableTracks = Tracks
+        .Where(name => name == "Off" || new MusicSelection(name, NewGuide.Level).Available).ToArray();
+    internal string TrackToEnable => ResumeTrack is { } name && name != "Off" && AvailableTracks.Contains(name)
+        ? name : AvailableTracks.Contains(NewGuide.Track) ? NewGuide.Track : AvailableTracks.Skip(1).FirstOrDefault() ?? "Off";
+    internal string DisplayTrack => Available ? Track : "Off";
     internal bool Enabled => Track != "Off" && Tracks.Contains(Track) && Level is > 0 and <= 100;
     internal double Volume => Enabled ? Level / 100d : 0;
     internal double SpeechVolume => (SpeechLevel ?? 100) / 100d;
-    internal string AssetPath => Enabled ? Path.Combine(AppContext.BaseDirectory, "Assets", "Sounds", Track + ".m4a")
-        : throw new InvalidOperationException("Select a background track first.");
+    internal string AssetPath
+    {
+        get
+        {
+            if (!Enabled) throw new InvalidOperationException("Select a background track first.");
+            var name = Track + ".m4a";
+            var local = Path.Combine(AppContext.BaseDirectory, "Assets", "Sounds", name);
+            return File.Exists(local) ? local : Path.Combine(AppContext.BaseDirectory, "Assets", "Music", name);
+        }
+    }
     internal bool Available => Enabled && File.Exists(AssetPath);
 }
 
 internal sealed class MusicPicker : StackPanel
 {
-    private readonly ComboBox track = new() { ItemsSource = MusicSelection.Tracks, SelectedIndex = 0 };
+    private readonly ComboBox track = new() { ItemsSource = MusicSelection.AvailableTracks, SelectedIndex = 0 };
     private readonly Slider level = new() { Minimum = 1, Maximum = 100, Value = MusicSelection.NewGuide.Level, TickFrequency = 1,
         IsSnapToTickEnabled = true, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock value = new() { Width = 45, TextAlignment = TextAlignment.Right };
     private readonly DockPanel volume = new() { Margin = new(0, 6, 0, 0) };
     private bool loading;
-    private string? resumeTrack;
-    private int? speechLevel;
+    private MusicSelection selection = MusicSelection.Default;
     internal event Action? Changed;
 
     public MusicPicker()
@@ -42,50 +52,59 @@ internal sealed class MusicPicker : StackPanel
             Margin = new(0, 0, 0, 5) });
         AutomationProperties.SetName(track, "Background music");
         AutomationProperties.SetName(level, "Music volume");
-        Children.Add(track);
+        if (MusicSelection.AvailableTracks.Length > 1) Children.Add(track);
+        else Children.Add(new TextBlock { Text = "No background music tracks are installed.", TextWrapping = TextWrapping.Wrap });
         DockPanel.SetDock(value, Dock.Right);
         volume.Children.Add(value);
         volume.Children.Add(new TextBlock { Text = "Volume", Margin = new(0, 0, 8, 0) });
         volume.Children.Add(level);
         Children.Add(volume);
-        track.SelectionChanged += (_, e) =>
+        track.SelectionChanged += (_, _) =>
         {
-            if (!loading && track.SelectedItem is "Off")
-                resumeTrack = e.RemovedItems.OfType<string>().FirstOrDefault();
-            Update();
+            if (!loading && track.SelectedItem is string name) SelectTrack(name);
         };
-        level.ValueChanged += (_, _) => Update();
+        level.ValueChanged += (_, _) =>
+        {
+            if (!loading) Selection = selection with { Level = (int)level.Value };
+        };
         Update();
     }
 
     internal MusicSelection Selection
     {
-        get => new(track.SelectedItem as string ?? "Off", (int)level.Value, track.SelectedItem is "Off" ? resumeTrack : null, speechLevel);
+        get => selection;
         set
         {
+            // Preserve a guide's track selection when it is opened on a device without that track.
+            string name = MusicSelection.Tracks.Contains(value.Track) ? value.Track : "Off";
+            selection = value with
+            {
+                Track = name,
+                ResumeTrack = name == "Off" ? value.ResumeTrack : null,
+                Level = Math.Clamp(value.Level, 1, 100),
+                SpeechLevel = value.SpeechLevel == null ? null : Math.Clamp(value.SpeechLevel.Value, 1, 100)
+            };
             loading = true;
-            resumeTrack = value.ResumeTrack;
-            speechLevel = value.SpeechLevel == null ? null : Math.Clamp(value.SpeechLevel.Value, 1, 100);
-            track.SelectedItem = MusicSelection.Tracks.Contains(value.Track) ? value.Track : "Off";
-            level.Value = Math.Clamp(value.Level, 1, 100);
+            track.SelectedItem = selection.DisplayTrack;
+            level.Value = selection.Level;
             loading = false;
             Update();
         }
     }
 
-    internal void SetEnabled(bool enabled) =>
-        track.SelectedItem = enabled ? Selection.TrackToEnable : "Off";
+    internal void SetEnabled(bool enabled) => SelectTrack(enabled ? selection.TrackToEnable : "Off");
 
     internal void SelectTrack(string name)
     {
-        if (MusicSelection.Tracks.Contains(name)) track.SelectedItem = name;
+        if (MusicSelection.AvailableTracks.Contains(name) && name != selection.Track)
+            Selection = selection with { Track = name, ResumeTrack = name == "Off" ? selection.Track : null };
     }
 
     private void Update()
     {
         value.Text = $"{(int)level.Value}%";
-        volume.Visibility = Selection.Enabled ? Visibility.Visible : Visibility.Collapsed;
-        if (!loading) Changed?.Invoke();
+        volume.Visibility = Selection.Available ? Visibility.Visible : Visibility.Collapsed;
+        Changed?.Invoke();
     }
 }
 

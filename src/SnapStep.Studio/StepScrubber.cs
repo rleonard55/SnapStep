@@ -159,7 +159,8 @@ public sealed class StepScrubber : Slider
                 labelWidth -= 16;
             }
             dc.DrawText(Label(card.Action, card.Accent, labelWidth, 11), new(labelX, imageArea.Bottom + 3));
-            dc.DrawText(Label(segment.Step.Title, Color("Ink"), imageArea.Width), new(imageArea.X, imageArea.Bottom + 17));
+            if (!card.Action.Equals(segment.Step.Title, StringComparison.OrdinalIgnoreCase))
+                dc.DrawText(Label(segment.Step.Title, Color("Ink"), imageArea.Width), new(imageArea.X, imageArea.Bottom + 17));
         }
     }
 

@@ -63,7 +63,7 @@ public partial class MainWindow
 
     private void MusicToggled(object sender, RoutedEventArgs e)
     {
-        if (MusicToggle.IsChecked == Music.Selection.Enabled) return;
+        if (MusicToggle.IsChecked == Music.Selection.Available) return;
         Music.SetEnabled(MusicToggle.IsChecked == true);
         SaveMusicSelection();
     }
@@ -72,6 +72,7 @@ public partial class MainWindow
     {
         if (PlaybackSounds.IsChecked != true) effects?.Stop();
         else if (player.IsEnabled) PrepareEffects();
+        SavePlaybackVolume();
     }
 
     private void PrepareEffects()
@@ -82,7 +83,7 @@ public partial class MainWindow
         {
             if (!closed) Show("An action sound could not play. Check the app’s Assets folder.", true);
         });
-        effects.MasterGain = MasterGain;
+        effects.MasterGain = EffectsGain;
         effects.Prepare(cues);
         effects.Prepare([ActionSounds.Completion]);
     }
@@ -98,9 +99,12 @@ public partial class MainWindow
             var choice = Music.Selection;
             ApplyPlaybackLevels();
             SyncVolumeSliders(choice);
-            MusicToggle.IsChecked = choice.Enabled;
-            if (TrackPicker.SelectedItem as string != choice.Track) TrackPicker.SelectedItem = choice.Track;
-            MusicToggle.ToolTip = choice.Enabled && !choice.Available
+            MusicToggle.IsEnabled = MusicSelection.AvailableTracks.Length > 1;
+            MusicToggle.IsChecked = choice.Available;
+            if (TrackPicker.SelectedItem as string != choice.DisplayTrack) TrackPicker.SelectedItem = choice.DisplayTrack;
+            MusicToggle.ToolTip = !MusicToggle.IsEnabled
+                ? "No background music tracks are installed."
+                : choice.Enabled && !choice.Available
                 ? $"{choice.Track} is missing. Add the optional audio file to play it."
                 : choice.Enabled
                 ? $"Turn off music · {choice.Track} at {choice.Level}%"

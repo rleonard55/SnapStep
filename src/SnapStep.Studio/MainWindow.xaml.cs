@@ -209,7 +209,8 @@ public partial class MainWindow : Window
         RedoButton.IsEnabled = timeline.CanRedo && timeline.Pending == null;
         StepNumber.Text = $"{StepIndex + 1:00} / {snapshot.Steps.Length:00}";
         StepTitle.Text = step.Title;
-        Source.Text = $"{step.Evidence}    ·    {step.Target}    ·    {step.Seconds} sec" + (step.Hidden ? "    ·    Hidden" : "");
+        Source.Text = "";
+        StepDetails.Text = $"{step.Evidence} · {step.Target} · {step.Seconds} sec" + (step.Hidden ? " · Hidden" : "");
         loadingCue = true;
         EditImage.Visibility = PositionPanel.Visibility = Visible(!step.IsTitleCard);
         DesignPanel.Visibility = DesignExample.Visibility = Visible(step.IsTitleCard);
@@ -269,7 +270,7 @@ public partial class MainWindow : Window
             var line = new Grid();
             line.ColumnDefinitions.Add(new() { Width = new(35) });
             line.ColumnDefinitions.Add(new());
-            line.ColumnDefinitions.Add(new() { Width = new(26) });
+            line.ColumnDefinitions.Add(new() { Width = new(25) });
             var number = Text($"{i + 1:00}", 12, true, active ? Brushes.White : Muted);
             number.HorizontalAlignment = HorizontalAlignment.Center;
             line.Children.Add(new Border
@@ -287,18 +288,17 @@ public partial class MainWindow : Window
             string action = item.IsTitleCard ? TitleCard.Target :
                 recording != null && gesture == Gesture.TypeText && string.IsNullOrEmpty(item.Demo?.Input)
                 ? "Review typing" : gesture == Gesture.Click ? "Left-click" : ActionName(gesture);
-            info.Children.Add(ActionSummary(item, gesture, action));
+            string actionLabel = action.Equals(item.Title, StringComparison.OrdinalIgnoreCase) ? "" : action;
+            info.Children.Add(ActionSummary(item, gesture, actionLabel));
             Grid.SetColumn(info, 1);
             line.Children.Add(info);
-            var grip = StepGrip(i);
-            Grid.SetColumn(grip, 2);
-            line.Children.Add(grip);
             var button = new Button
             {
                 Content = line, HorizontalContentAlignment = HorizontalAlignment.Stretch,
                 Padding = new(5, 4, 4, 4), MinHeight = 62,
                 Background = active ? Light : Palette("TileFill"), BorderBrush = active ? Accent : Palette("Line"),
-                ToolTip = $"{item.Title}  ·  {action}  ·  {(item.Hidden ? "Hidden" : $"{DisplaySeconds(item)} sec")}\nDrag to reorder or right-click for step options."
+                ToolTip = $"{item.Title}{(actionLabel.Length == 0 ? "" : $"  ·  {actionLabel}")}  ·  " +
+                    $"{(item.Hidden ? "Hidden" : $"{DisplaySeconds(item)} sec")}\nDrag to reorder or right-click for step actions."
             };
             System.Windows.Automation.AutomationProperties.SetName(button, $"Step {i + 1}. {item.Title}. {action}." + (item.Hidden ? " Hidden." : ""));
             button.Click += (_, _) => SelectStep(item.Id);

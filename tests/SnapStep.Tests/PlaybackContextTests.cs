@@ -178,6 +178,8 @@ public sealed partial class StudioWorkflowTests
             var studio = new MainWindow(profile, false, new(null, TimeProvider.System),
                 synthesize: (_, _, _) => { scripts++; return Task.FromResult(new byte[1800]); },
                 loadVoices: _ => ++requests == 1 ? Task.FromException<EdgeVoice[]>(new IOException()) : loaded.Task);
+            var expectedMusic = MusicSelection.NewGuide;
+            bool hasTechPulse = MusicSelection.AvailableTracks.Contains("Tech Pulse");
             try
             {
                 studio.TryOpenProjectFile(path);
@@ -186,7 +188,7 @@ public sealed partial class StudioWorkflowTests
                 var panel = (Border)popup.Child;
                 Assert.Equal(0, requests);
                 Assert.Single(studio.VoicePicker.Items);
-                Assert.Equal(Visibility.Visible, studio.TrackPicker.Visibility);
+                Assert.Equal(MusicSelection.AvailableTracks.Length > 1, studio.TrackPicker.Parent != null);
                 await studio.LoadPopupVoicesAsync();
                 Assert.Single(studio.VoicePicker.Items);
                 Assert.Contains("Ava", studio.VoicePicker.SelectedItem.ToString());
@@ -194,15 +196,19 @@ public sealed partial class StudioWorkflowTests
                 studio.OpenVolume();
                 loaded.SetResult([second, PortableVoice]);
                 await pending;
-                Assert.Equal(Visibility.Visible, studio.TrackPicker.Visibility);
-                Assert.Equal("Professional Learning", studio.TrackPicker.SelectedItem);
-                studio.TrackPicker.SelectedItem = "Tech Pulse";
-                studio.MusicVolumeSlider.Value = 13;
-                studio.TrackPicker.SelectedItem = "Off";
-                Assert.False(studio.MusicToggle.IsChecked);
-                Push(studio.MusicToggle);
-                Assert.Equal("Tech Pulse", studio.TrackPicker.SelectedItem);
-                Assert.Equal(.13, studio.Music.Selection.Volume);
+                Assert.Equal(expectedMusic.DisplayTrack, studio.TrackPicker.SelectedItem);
+                Assert.Equal(MusicSelection.AvailableTracks, studio.TrackPicker.Items.Cast<string>().ToArray());
+                if (hasTechPulse)
+                {
+                    studio.TrackPicker.SelectedItem = "Tech Pulse";
+                    studio.MusicVolumeSlider.Value = 13;
+                    studio.TrackPicker.SelectedItem = "Off";
+                    Assert.False(studio.MusicToggle.IsChecked);
+                    Push(studio.MusicToggle);
+                    Assert.Equal("Tech Pulse", studio.TrackPicker.SelectedItem);
+                    expectedMusic = new("Tech Pulse", 13);
+                }
+                Assert.Equal(expectedMusic, studio.Music.Selection);
                 studio.OpenVolume();
                 await studio.LoadPopupVoicesAsync();
                 Assert.Equal(2, requests);
@@ -214,7 +220,7 @@ public sealed partial class StudioWorkflowTests
                 Assert.Equal(second, profile.ReadVoice());
                 Assert.False(studio.Narrate.IsChecked);
                 Assert.Equal(0, scripts);
-                Assert.Equal(.13, studio.Music.Selection.Volume);
+                Assert.Equal(expectedMusic, studio.Music.Selection);
                 Push(studio.Narrate);
                 studio.VoicePicker.SelectedIndex = 1;
                 await studio.AudioPreparation;
@@ -240,7 +246,7 @@ public sealed partial class StudioWorkflowTests
             finally { studio.Close(); }
             using var reopened = ProjectFile.Open(path);
             Assert.Equal(second, reopened.Voice);
-            Assert.Equal(new MusicSelection("Tech Pulse", 13), reopened.Music);
+            Assert.Equal(expectedMusic, reopened.Music);
             Assert.NotEmpty(reopened.Audio);
         }
         finally { root.Delete(true); }
@@ -272,12 +278,17 @@ public sealed partial class StudioWorkflowTests
                 studio.MusicVolumeSlider.Value = 18;
                 studio.MasterVolumeSlider.Value = 0;
                 Assert.Equal(0, studio.MasterGain);
-                Assert.True(studio.MusicToggle.IsChecked == true && studio.Narrate.IsChecked == true);
+                Assert.Equal(MusicSelection.NewGuide.Available, studio.MusicToggle.IsChecked == true);
+                Assert.True(studio.Narrate.IsChecked);
                 Assert.Equal(.62, studio.Music.Selection.SpeechVolume);
                 Assert.Equal(.18, studio.Music.Selection.Volume);
                 studio.MasterVolumeSlider.Value = 40;
+                studio.EffectsVolumeSlider.Value = 35;
+                Assert.Equal(.14, studio.EffectsGain, 6);
+                Push(studio.PlaybackSounds);
                 studio.SaveVolumes();
-                Assert.Equal(40, profile.ReadMasterVolume());
+                Assert.Equal(new PlaybackVolume(40, 35, false), profile.ReadPlaybackVolume());
+                Assert.Equal(new PlaybackVolume(40), System.Text.Json.JsonSerializer.Deserialize<PlaybackVolume>("""{"Master":40}"""));
                 if (Environment.GetEnvironmentVariable("SNAPSTEP_TEST_VISUALS") is { } folder)
                 {
                     var popup = ((Panel)studio.Narrate.Parent).Children.OfType<Popup>().Single();
@@ -289,9 +300,12 @@ public sealed partial class StudioWorkflowTests
                     image.Render(panel);
                     File.WriteAllBytes(Path.Combine(folder, "volume.png"), TutorialExport.Encode(image));
                 }
-                Push(studio.MusicToggle);
-                Assert.Equal(0, studio.Music.Selection.Volume);
-                Push(studio.MusicToggle);
+                if (MusicSelection.NewGuide.Available)
+                {
+                    Push(studio.MusicToggle);
+                    Assert.Equal(0, studio.Music.Selection.Volume);
+                    Push(studio.MusicToggle);
+                }
                 Assert.Equal(.18, studio.Music.Selection.Volume);
                 Assert.Equal(.62, studio.Music.Selection.SpeechVolume);
                 Push(studio.Narrate);
@@ -314,7 +328,12 @@ public sealed partial class StudioWorkflowTests
             }
             finally { studio.Close(); }
             var another = new MainWindow(profile, false);
-            try { Assert.Equal(.4, another.MasterGain); }
+            try
+            {
+                Assert.Equal(.4, another.MasterGain);
+                Assert.Equal(.14, another.EffectsGain, 6);
+                Assert.False(another.PlaybackSounds.IsChecked);
+            }
             finally { another.Close(); }
             using var reopened = ProjectFile.Open(path);
             Assert.Equal(.62, reopened.Music.SpeechVolume);

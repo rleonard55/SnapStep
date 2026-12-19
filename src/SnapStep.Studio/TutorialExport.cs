@@ -236,10 +236,12 @@ internal sealed record TutorialExport(long Revision, string Title, string Purpos
         var assets = new Dictionary<string, string>();
         if (IncludeSounds)
         {
-            foreach (var cue in Pages.SelectMany(p => p.Sounds).Append(ActionSounds.Completion).DistinctBy(c => c.File).Where(c => c.Available))
+            foreach (var cue in Pages.SelectMany(p => p.Sounds).Append(ActionSounds.Completion).DistinctBy(c => c.File))
             {
-                var mime = cue.File.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase) ? "audio/mpeg" : "audio/wav";
-                var bytes = await File.ReadAllBytesAsync(cue.AssetPath, ct);
+                var path = cue.AssetPath;
+                if (!File.Exists(path)) continue;
+                var mime = path.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase) ? "audio/mpeg" : "audio/wav";
+                var bytes = await File.ReadAllBytesAsync(path, ct);
                 assets.Add(cue.File, $"data:{mime};base64,{Convert.ToBase64String(bytes)}");
             }
         }

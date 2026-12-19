@@ -4,7 +4,7 @@
     <UseWPF>true</UseWPF>
     <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
     <AssemblyName>SnapStep</AssemblyName>
-    <Version>2.1.2</Version>
+    <Version>2.1.3</Version>
     <ApplicationIcon>Assets\SnapStep.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <RootNamespace>SnapStep.Studio</RootNamespace>
@@ -19,7 +19,8 @@
     <PublishReadyToRunExclude Include="Microsoft.Windows.SDK.NET.dll" />
     <Resource Include="Assets\SnapStep.ico" />
     <Resource Include="Assets\SnapStep.png" />
-    <None Update="Assets/ActionSounds/*.wav;Assets/ActionSounds/*.mp3" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="Assets/ActionSounds/*.wav;Assets/ActionSounds/CREDITS.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="Assets/Music/*.m4a" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Assets/Guides/Getting started with SnapStep.snapstep" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"
              Condition="Exists('Assets/Guides/Getting started with SnapStep.snapstep')" />
     <None Remove="Assets/Sounds/mouse_click.wav" />

@@ -304,7 +304,10 @@ public sealed partial class StudioWorkflowTests
             var options = controls.OfType<CheckBox>().ToArray();
             var sounds = options.Single(c => AutomationProperties.GetName(c) == "Include action sounds");
             var music = controls.OfType<MusicPicker>().Single();
-            var track = controls.OfType<ComboBox>().Single(c => AutomationProperties.GetName(c) == "Background music");
+            var track = controls.OfType<ComboBox>().SingleOrDefault(c => AutomationProperties.GetName(c) == "Background music");
+            Assert.Equal(MusicSelection.AvailableTracks.Length > 1, track != null);
+            if (track == null)
+                Assert.Contains(controls.OfType<TextBlock>(), block => block.Text == "No background music tracks are installed.");
             Assert.Equal(studio.Music.Selection, music.Selection);
             Assert.True(sounds.IsChecked);
             var narration = options.Single(c => AutomationProperties.GetName(c).Contains("Edge narration"));
@@ -403,12 +406,16 @@ public sealed partial class StudioWorkflowTests
             Assert.Equal(Visibility.Collapsed, markdown.Visibility);
             approved.IsChecked = true;
             Assert.True(narration.IsChecked);
-            track.SelectedItem = "Professional Learning";
-            Assert.False(approved.IsChecked);
-            Assert.False(save.IsEnabled);
-            Assert.Equal("Professional Learning", music.Selection.Track);
+            if (track != null)
+            {
+                var availableTrack = MusicSelection.AvailableTracks[1];
+                track.SelectedItem = availableTrack;
+                Assert.False(approved.IsChecked);
+                Assert.False(save.IsEnabled);
+                Assert.Equal(availableTrack, music.Selection.Track);
+                track.SelectedItem = "Off";
+            }
             RenderStudio(dialog, "export-options");
-            track.SelectedItem = "Off";
             var estimate = controls.OfType<TextBlock>().Single(t => t.Text.StartsWith("Estimated size"));
             var normal = estimate.Text;
             resolution.SelectedIndex = 2;
@@ -767,6 +774,17 @@ public sealed partial class StudioWorkflowTests
             Button[] Rows() => studio.Navigation.Children.OfType<Grid>().Select(card => (Button)card.Children[0]).ToArray();
             Button Row(int i) => Rows()[i];
             Assert.Equal(events.Count, Rows().Length);
+            var actions = (Button)((Grid)Row(0).Parent).Children[1];
+            Assert.True(actions.Focusable);
+            Assert.Equal(0, actions.Opacity);
+            Assert.Equal("More actions for step 1", AutomationProperties.GetName(actions));
+            Push(actions);
+            Assert.True(Row(0).ContextMenu.IsOpen);
+            Assert.Same(actions, Row(0).ContextMenu.PlacementTarget);
+            Row(0).ContextMenu.IsOpen = false;
+            Assert.False(studio.StepDetailsPanel.IsExpanded);
+            Assert.Contains("evt-0001", studio.StepDetails.Text);
+            Assert.Contains("450 × 300", studio.StepDetails.Text);
             Assert.Equal(events.Count - 1, studio.Navigation.Children.OfType<Button>().Count());
             Assert.Contains("Left-click", AutomationProperties.GetName(Row(0)));
             Assert.Contains("Right-click", AutomationProperties.GetName(Row(3)));
@@ -826,7 +844,7 @@ public sealed partial class StudioWorkflowTests
     });
 
     [Fact, Trait("Category", "Desktop")]
-    public Task StepCardCentersGripAndKeepsReadableContextMenu() => Sta(async () =>
+    public Task StepCardRevealsActionsAndKeepsItsContextMenuReadable() => Sta(async () =>
     {
         var folder = Directory.CreateTempSubdirectory("SnapStep_step_menu_");
         try
@@ -836,7 +854,8 @@ public sealed partial class StudioWorkflowTests
             studio.SwitchTo(null);
             studio.Show();
             var card = studio.Navigation.Children.OfType<Grid>().First();
-            var row = Assert.IsType<Button>(Assert.Single(card.Children.Cast<UIElement>()));
+            var row = Assert.IsType<Button>(card.Children[0]);
+            var actions = Assert.IsType<Button>(card.Children[1]);
             var menu = row.ContextMenu;
             try
             {
@@ -846,15 +865,15 @@ public sealed partial class StudioWorkflowTests
                     Source = new Uri("pack://application:,,,/PresentationFramework.Fluent;component/Themes/Fluent.Dark.xaml")
                 });
                 studio.UpdateLayout();
-                var grip = (FrameworkElement)((Grid)row.Content).Children[2];
-                Assert.True(grip.ActualHeight > 0);
-                var center = grip.TranslatePoint(new Point(0, grip.ActualHeight / 2), row);
+                Assert.True(actions.ActualHeight > 0);
+                var center = actions.TranslatePoint(new Point(0, actions.ActualHeight / 2), row);
                 Assert.InRange(Math.Abs(center.Y - row.ActualHeight / 2), 0, 1);
                 menu.PlacementTarget = row;
                 menu.IsOpen = true;
                 await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                 Assert.True(menu.IsOpen);
                 Assert.Same(row, menu.PlacementTarget);
+                Assert.Equal(1, actions.Opacity);
                 if (Environment.GetEnvironmentVariable("SNAPSTEP_TEST_VISUALS") is { } images)
                 {
                     // Let the Fluent slide animation finish before capturing the popup.
@@ -892,11 +911,8 @@ public sealed partial class StudioWorkflowTests
             Button Gap(int i) => studio.Navigation.Children.OfType<Button>().ElementAt(i);
             var originals = Read().Steps;
             var select = Row(1);
-            var grip = ((Grid)select.Content).Children[2];
-            Assert.Equal(2, Grid.GetColumn(grip));
-            Assert.Equal(System.Windows.Input.Cursors.SizeNS, ((FrameworkElement)grip).Cursor);
-            Assert.Single(Card(1).Children.OfType<Button>());
-            Assert.Equal(VerticalAlignment.Center, ((FrameworkElement)grip).VerticalAlignment);
+            Assert.Equal(2, ((Grid)select.Content).Children.Count);
+            Assert.Equal(2, Card(1).Children.OfType<Button>().Count());
             Assert.Equal(0d, Gap(1).Opacity);
             Assert.Equal("Insert step between 2 and 3", Gap(1).ToolTip);
             ChooseStepOption(Row(1), "Duplicate step");

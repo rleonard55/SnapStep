@@ -112,7 +112,7 @@ public sealed partial class StudioWorkflowTests
         finally { folder.Delete(true); }
     });
 
-    [Fact, Trait("Category", "Media"), Trait("Requires", "LocalAudio")]
+    [Fact, Trait("Category", "Media")]
     public Task ActionSoundPlayerDecodesEachAssetAndReplaysIt() => Sta(async () =>
     {
         var demo = Demonstration.DefaultFor(Snapshot.Sample().Steps[0], null);
@@ -195,7 +195,7 @@ public sealed partial class StudioWorkflowTests
             .Append(ActionSounds.Completion);
         foreach (var cue in cues)
         {
-            var bundled = Path.Combine(AppContext.BaseDirectory, "Assets", "ActionSounds", cue.File);
+            var bundled = Path.Combine(AppContext.BaseDirectory, "Assets", "ActionSounds", Path.ChangeExtension(cue.File, ".wav"));
             Assert.True(File.Exists(bundled), $"Missing built-in action sound {cue.File}.");
             var local = Path.Combine(AppContext.BaseDirectory, "Assets", "Sounds", cue.File);
             Assert.Equal(File.Exists(local) ? local : bundled, cue.AssetPath);
@@ -224,7 +224,7 @@ public sealed partial class StudioWorkflowTests
         finally { root.Delete(true); }
     });
 
-    [Fact, Trait("Category", "Media"), Trait("Requires", "LocalAudio")]
+    [Fact, Trait("Category", "Media")]
     public Task ActionSoundsAreEmbeddedOnceAndRenderWithoutOnlineSpeech() => Sta(async () =>
     {
         var temp = Directory.CreateTempSubdirectory("SnapStep_effects_");
@@ -273,8 +273,10 @@ public sealed partial class StudioWorkflowTests
             Assert.Equal("keyboard-click.mp3", Assert.Single(pages[1].Sounds).File);
             foreach (var asset in assets)
             {
-                string encoded = Convert.ToBase64String(File.ReadAllBytes(asset.AssetPath));
-                Assert.Equal(2, html.Split(encoded.Replace("+", "\\u002B")).Length);
+                var path = asset.AssetPath;
+                var mime = path.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase) ? "audio/mpeg" : "audio/wav";
+                string encoded = Convert.ToBase64String(File.ReadAllBytes(path)).Replace("+", "\\u002B");
+                Assert.Equal(2, html.Split($"data:{mime};base64,{encoded}").Length);
             }
             await book.SaveAsync(mp4, ExportKind.Video, null, new Progress<string>(), default);
             var clip = await Windows.Media.Editing.MediaClip.CreateFromFileAsync(

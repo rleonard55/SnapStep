@@ -10,7 +10,21 @@ namespace SnapStep.Tests;
 
 public sealed partial class StudioWorkflowTests
 {
-    [Fact, Trait("Category", "Media"), Trait("Requires", "LocalAudio")]
+    [Fact]
+    public void StandardBuildIncludesEveryBackgroundTrack()
+    {
+        Assert.Equal(MusicSelection.Tracks, MusicSelection.AvailableTracks);
+        foreach (var track in MusicSelection.Tracks.Skip(1))
+        {
+            var name = track + ".m4a";
+            var bundled = Path.Combine(AppContext.BaseDirectory, "Assets", "Music", name);
+            var local = Path.Combine(AppContext.BaseDirectory, "Assets", "Sounds", name);
+            Assert.True(File.Exists(bundled), $"Missing bundled background track {track}.");
+            Assert.Equal(File.Exists(local) ? local : bundled, new MusicSelection(track, 5).AssetPath);
+        }
+    }
+
+    [Fact, Trait("Category", "Media")]
     public Task BackgroundMusicStudioCanOpenPauseAndResumeAllBeds() => Sta(async () =>
     {
         foreach (string name in MusicSelection.Tracks.Skip(1))
@@ -51,7 +65,7 @@ public sealed partial class StudioWorkflowTests
             choices.Narration.IsChecked = false;
             studio.PrepareRecordingVoice(choices);
             Assert.Equal(new MusicSelection("Professional Learning", 5), studio.Music.Selection);
-            Assert.True(studio.MusicToggle.IsChecked);
+            Assert.Equal(MusicSelection.NewGuide.Available, studio.MusicToggle.IsChecked == true);
             Assert.False(studio.Narrate.IsChecked);
             Assert.Equal(.05, studio.Music.Selection.Volume);
             Assert.Equal(studio.Music.Selection, profile.ReadMusic(source.Id));
@@ -62,13 +76,21 @@ public sealed partial class StudioWorkflowTests
             Assert.False(studio.MusicToggle.IsChecked);
             studio.SwitchTo(source.Id);
             Assert.Equal(new MusicSelection("Tech Pulse", 7), studio.Music.Selection);
-            Push(studio.MusicToggle);
-            Assert.False(studio.Music.Selection.Enabled);
-            Assert.False(profile.ReadMusic(source.Id).Enabled);
-            studio.SwitchTo(null);
-            studio.SwitchTo(source.Id);
-            Assert.False(studio.MusicToggle.IsChecked);
-            Push(studio.MusicToggle);
+            if (studio.Music.Selection.Available)
+            {
+                Push(studio.MusicToggle);
+                Assert.False(studio.Music.Selection.Enabled);
+                Assert.False(profile.ReadMusic(source.Id).Enabled);
+                studio.SwitchTo(null);
+                studio.SwitchTo(source.Id);
+                Assert.False(studio.MusicToggle.IsChecked);
+                Push(studio.MusicToggle);
+            }
+            else
+            {
+                Assert.False(studio.MusicToggle.IsChecked);
+                Assert.DoesNotContain("Tech Pulse", studio.TrackPicker.Items.Cast<string>());
+            }
             Assert.Equal(new MusicSelection("Tech Pulse", 7), profile.ReadMusic(source.Id));
             Assert.False(studio.Narrate.IsChecked);
             studio.Music.Selection = new("Off", 7);
@@ -106,16 +128,22 @@ public sealed partial class StudioWorkflowTests
             root.UpdateLayout();
             CheckIcon(studio.Narrate, true);
             CheckIcon(studio.MusicToggle, false);
-            Push(studio.MusicToggle);
-            Assert.Equal(MusicSelection.NewGuide, studio.Music.Selection);
-            CheckIcon(studio.MusicToggle, true);
+            bool tracksAvailable = MusicSelection.AvailableTracks.Length > 1;
+            Assert.Equal(tracksAvailable, studio.MusicToggle.IsEnabled);
+            if (tracksAvailable)
+            {
+                string expected = studio.Music.Selection.TrackToEnable;
+                Push(studio.MusicToggle);
+                Assert.Equal(expected, studio.Music.Selection.Track);
+            }
+            CheckIcon(studio.MusicToggle, tracksAvailable);
             CheckIcon(studio.Narrate, true);
             StudioTheme.Apply(studio, true);
             RenderStudio(studio, "audio-on");
             Push(studio.Narrate);
             CheckIcon(studio.Narrate, false);
-            CheckIcon(studio.MusicToggle, true);
-            Push(studio.MusicToggle);
+            CheckIcon(studio.MusicToggle, tracksAvailable);
+            if (tracksAvailable) Push(studio.MusicToggle);
             CheckIcon(studio.MusicToggle, false);
             StudioTheme.Apply(studio, false);
             RenderStudio(studio, "audio-off");
@@ -125,7 +153,7 @@ public sealed partial class StudioWorkflowTests
         finally { folder.Delete(true); }
     });
 
-    [Fact, Trait("Category", "Media"), Trait("Requires", "LocalAudio")]
+    [Fact, Trait("Category", "Media")]
     public Task BackgroundMusicLoopsAndTrimsEveryTrackToTheGuide() => Sta(async () =>
     {
         var composition = new MediaComposition();
@@ -146,7 +174,7 @@ public sealed partial class StudioWorkflowTests
         }
     });
 
-    [Fact, Trait("Category", "Media"), Trait("Requires", "LocalAudio")]
+    [Fact, Trait("Category", "Media")]
     public Task BackgroundMusicEmbedsOnlyChosenTrackAndEndsWithOneChime() => Sta(async () =>
     {
         var folder = Directory.CreateTempSubdirectory("SnapStep_music_");

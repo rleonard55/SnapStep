@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
 
@@ -29,6 +30,30 @@ public partial class MainWindow
     }
 
     private async void CheckUpdateClick(object sender, RoutedEventArgs e) => await CheckForReleaseAsync();
+
+    private void CopyVersionClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Clipboard.SetText(CurrentRelease);
+            ShowReleaseAction("Version copied.");
+        }
+        catch (ExternalException) { ShowReleaseAction("Could not copy the version. Try again."); }
+    }
+
+    private void ReleaseNotesClick(object sender, RoutedEventArgs e)
+    {
+        const string releases = "https://github.com/rleonard55/SnapStep/releases";
+        string address = CurrentRelease.Contains('-') ? releases : $"{releases}/tag/v{CurrentRelease}";
+        try { using var process = Process.Start(new ProcessStartInfo(address) { UseShellExecute = true }); }
+        catch (Win32Exception) { ShowReleaseAction("Windows could not open the release notes."); }
+    }
+
+    private void ShowReleaseAction(string message)
+    {
+        ReleaseActionStatus.Text = message;
+        ReleaseActionStatus.Visibility = Visible(message.Length != 0);
+    }
 
     internal async Task CheckForReleaseAsync()
     {

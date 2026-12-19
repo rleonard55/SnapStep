@@ -82,8 +82,8 @@ public partial class MainWindow
         ProjectActions.IsEnabled = ProjectTools.IsEnabled = Settings.IsEnabled =
             PlayerView.IsEnabled = StepList.IsEnabled = !editing;
         PlayerView.Opacity = editing ? .32 : 1;
-        Inspector.Visibility = StepHeader.Visibility = Visible(!editing);
-        AnnotationInspector.Visibility = CanvasEditor.Visibility = DrawingToolbar.Visibility = Visible(editing);
+        Inspector.Visibility = StepHeader.Visibility = StepDetailsPanel.Visibility = Visible(!editing);
+        AnnotationInspector.Visibility = CanvasEditor.Visibility = DrawingToolbar.Visibility = Source.Visibility = Visible(editing);
     }
 
     private void EndImageEdit()
