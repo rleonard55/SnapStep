@@ -23,11 +23,16 @@ public partial class MainWindow
             {
                 selected = step.Id;
                 if (recording == null) DrawSample();
-                var bytes = TutorialExport.Encode(step.IsTitleCard ? TitleArtwork.Render(step) : Compose(step.Visual ?? Screenshot.Original));
+                var art = step.Visual ?? Screenshot.Original;
+                var frame = Frame;
+                var underlay = !step.IsTitleCard && art.Kind == ScreenKind.Original ? Underlay() : null;
+                var bytes = TutorialExport.Encode(step.IsTitleCard ? TitleArtwork.Render(step) :
+                    SlideImage.Render(art, frame.Width, frame.Height, underlay));
                 size += bytes.Length;
                 if (size > 192L * 1024 * 1024)
                     throw new StudioException("export_size", "This export exceeds 192 MB of images. Hide some steps and export in parts.");
-                pages.Add(TutorialExport.Page(step, Frame, CurrentDemo, pages.LastOrDefault()?.Route.LastOrDefault(), bytes));
+                pages.Add(TutorialExport.Page(step, frame, CurrentDemo, pages.LastOrDefault()?.Route.LastOrDefault(), bytes) with
+                    { HasWalkthroughImage = step.IsTitleCard || art.Kind != ScreenKind.Original || underlay != null });
             }
         }
         finally
@@ -98,9 +103,26 @@ public partial class MainWindow
         controls.Children.Add(Text("Export tutorial", 22, true));
         Label("Format");
         var format = new ComboBox { Style = (Style)FindResource(typeof(ComboBox)), ItemsSource = new[]
-            { "Offline replay (.html)", "Knowledge article (.html)", "Word document (.docx)", "PDF handout (.pdf)", "MP4 video (.mp4)", "Agent skill (SKILL.md)" }, SelectedIndex = 0 };
+            { "Offline replay (.html)", "Knowledge article (.html)", "Word document (.docx)", "PDF handout (.pdf)",
+                "MP4 video (.mp4)", "Agent skill (SKILL.md)", "Interactive walkthrough (.html)" }, SelectedIndex = 0 };
         AutomationProperties.SetName(format, "Export format");
         controls.Children.Add(format);
+        var modeOptions = new StackPanel { Margin = new(0, 10, 0, 0) };
+        modeOptions.Children.Add(Text("Learner modes", 14, true));
+        var learnerModes = new ComboBox
+        {
+            Style = (Style)FindResource(typeof(ComboBox)), Margin = new(0, 5, 0, 0),
+            ItemsSource = new Dictionary<WalkthroughModes, string>
+            {
+                [WalkthroughModes.Both] = "Both (learner chooses)",
+                [WalkthroughModes.Guided] = "Guided practice only",
+                [WalkthroughModes.Quiz] = "Quiz only"
+            },
+            DisplayMemberPath = "Value", SelectedValuePath = "Key", SelectedValue = WalkthroughModes.Both
+        };
+        AutomationProperties.SetName(learnerModes, "Learner modes");
+        modeOptions.Children.Add(learnerModes);
+        controls.Children.Add(modeOptions);
         var video = new StackPanel { Margin = new(0, 10, 0, 0) };
         video.Children.Add(Text("Resolution", 14, true));
         var resolution = new ComboBox
@@ -119,6 +141,9 @@ public partial class MainWindow
         var requirements = Entry("Prerequisites (optional)", "", 180);
         var startScreen = Entry("Starting app and screen (optional)", "", 180);
         var result = Entry("Expected result (optional)", "", 180);
+        var sample = Entry("Sample text for this action", "", Demonstration.InputLimit);
+        sample.AcceptsReturn = true;
+        var join = Option("Join the previous walkthrough step", false);
         var sounds = Option("Include action sounds", PlaybackSounds.IsChecked == true);
         var music = new MusicPicker { Selection = Music.Selection, Margin = new(0, 12, 0, 0) };
         music.Resources[typeof(ComboBox)] = FindResource(typeof(ComboBox));
@@ -166,18 +191,25 @@ public partial class MainWindow
         AutomationProperties.SetName(markdown, "Skill file preview");
         review.Children.Add(new Grid { Children = { preview, markdown } });
         int index = 0;
+        var walkthrough = pages.Select(p => new WalkthroughOptions(WalkthroughExport.HasSample(p) ? p.Input : "", false)).ToArray();
+        bool loadingWalkthroughOptions = false;
+        string? walkthroughProblem = null;
         ExportKind Kind() => (ExportKind)format.SelectedIndex;
         VideoPreset Preset() => (VideoPreset)resolution.SelectedItem;
+        WalkthroughModes SelectedModes() => learnerModes.SelectedValue is WalkthroughModes selected ? selected : WalkthroughModes.Both;
         bool Narrated() => Kind() is ExportKind.Video or ExportKind.Replay && audio.IsChecked == true;
         bool CanExport() => approved.IsChecked == true && (Kind() == ExportKind.Skill || picture.Source != null)
             && (Kind() == ExportKind.Video || !string.IsNullOrWhiteSpace(title.Text))
-            && (Kind() != ExportKind.Skill || markdown.Text.Length != 0);
+            && (Kind() != ExportKind.Skill || markdown.Text.Length != 0)
+            && (Kind() != ExportKind.Walkthrough || walkthroughProblem == null);
         TutorialExport Book() => new(revision, Kind() == ExportKind.Video ? "" : Contract.Clean(title.Text, 96),
             purpose.Visibility == Visibility.Visible ? Contract.Clean(purpose.Text, 180, true) : "",
             requirements.Visibility == Visibility.Visible ? Contract.Clean(requirements.Text, 180, true) : "", pages)
             { Video = Preset(), IncludeSounds = sounds.IsChecked == true, Music = music.Selection,
                 StartingScreen = Kind() == ExportKind.Skill ? Contract.Clean(startScreen.Text, 180, true) : "",
-                ExpectedResult = Kind() == ExportKind.Skill ? Contract.Clean(result.Text, 180, true) : "" };
+                ExpectedResult = Kind() == ExportKind.Skill ? Contract.Clean(result.Text, 180, true) : "",
+                Walkthrough = Kind() == ExportKind.Walkthrough ? walkthrough : null,
+                LearnerModes = Kind() == ExportKind.Walkthrough ? SelectedModes() : WalkthroughModes.Both };
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(66) };
         var clock = new System.Diagnostics.Stopwatch();
         double offset = 0, duration = 1;
@@ -216,6 +248,23 @@ public partial class MainWindow
         seek.PreviewMouseLeftButtonDown += (_, _) => Pause();
         seek.ValueChanged += (_, _) => DrawFrame();
         dialog.Closed += (_, _) => Pause();
+        void ReviewWalkthrough()
+        {
+            var page = pages[index];
+            details.Text = WalkthroughExport.HasSample(page)
+                ? $"{page.Title}\n{page.Direction}\nThe learner must enter the exact sample text."
+                : $"{page.Title}\n{page.Direction}";
+            if (page.Question is { } question)
+                details.Text += $"\nKnowledge check   ·   {question.Prompt}\n{string.Join("  /  ", question.Choices)}";
+            walkthroughProblem = WalkthroughExport.Problem(pages, walkthrough);
+            var modeDescription = SelectedModes() switch
+            {
+                WalkthroughModes.Guided => "Learners start in Guided practice with highlights and hints.",
+                WalkthroughModes.Quiz => "Learners start in Quiz and locate targets on their own.",
+                _ => "Learners choose Guided practice or Quiz."
+            };
+            status.Text = walkthroughProblem ?? modeDescription + " Review the screenshots and use synthetic sample text.";
+        }
         void Display()
         {
             Pause();
@@ -225,9 +274,18 @@ public partial class MainWindow
             preview.ScrollToHome();
             bool skill = Kind() == ExportKind.Skill;
             bool media = Kind() is ExportKind.Video or ExportKind.Replay;
+            bool practice = Kind() == ExportKind.Walkthrough;
+            var p = pages[index];
+            loadingWalkthroughOptions = true;
+            sample.Visibility = Visible(practice && WalkthroughExport.HasSample(p));
+            controls.Children[controls.Children.IndexOf(sample) - 1].Visibility = sample.Visibility;
+            join.Visibility = Visible(practice && index > 0 && WalkthroughExport.Supports(p) && WalkthroughExport.Supports(pages[index - 1]));
+            sample.Text = walkthrough[index].Sample;
+            join.IsChecked = walkthrough[index].JoinPrevious;
+            loadingWalkthroughOptions = false;
             transport.Visibility = Visible(media);
-            fit.Visibility = Visible(!skill && !media);
-            preview.VerticalScrollBarVisibility = !media && !skill && fit.Content as string == "Fit page"
+            fit.Visibility = Visible(!skill && !media && !practice);
+            preview.VerticalScrollBarVisibility = !media && !skill && !practice && fit.Content as string == "Fit page"
                 ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
             markdown.Visibility = Visible(skill);
             preview.Visibility = picture.Visibility = description.Visibility = prev.Visibility = next.Visibility = Visible(!skill);
@@ -249,20 +307,20 @@ public partial class MainWindow
                 catch (StudioException ex) { markdown.Clear(); status.Text = ex.Message; }
                 return;
             }
-            var p = pages[index];
             string label = Kind() switch
             {
                 ExportKind.Word => "Word layout", ExportKind.Pdf => "PDF page", ExportKind.Article => "Article section",
-                ExportKind.Replay => "Offline replay", _ => $"MP4 · {Preset().Height}p"
+                ExportKind.Replay => "Offline replay", ExportKind.Walkthrough => "Interactive walkthrough", _ => $"MP4 · {Preset().Height}p"
             };
             heading.Text = $"{label}   ·   {index + 1} of {pages.Length}";
             AutomationProperties.SetName(picture, heading.Text);
             details.Text = media ? $"Silent preview   ·   {p.Title}" + (Narrated() ? "\nNarration   " + p.Script : "")
                 : Kind() == ExportKind.Pdf ? p.Title : "Layout preview   ·   Spacing may vary in the destination app.";
-            if (Kind() == ExportKind.Replay && p.Question is { } question)
+            if (practice) ReviewWalkthrough();
+            else if (Kind() == ExportKind.Replay && p.Question is { } question)
                 details.Text += $"\nQuestion after this step   ·   {question.Prompt}\n{string.Join("  /  ", question.Choices)}";
             else if (Kind() != ExportKind.Replay && pages.Any(page => page.Question != null))
-                status.Text = "Questions are available in the offline replay format.";
+                status.Text = "Questions are available in offline replay and interactive walkthrough.";
             prev.IsEnabled = index > 0;
             next.IsEnabled = index < pages.Length - 1;
             try
@@ -276,7 +334,7 @@ public partial class MainWindow
                     source = DocumentExport.Decode(p.Image);
                     DrawFrame();
                 }
-                else picture.Source = ExportPreview.Document(book, index, Kind());
+                else picture.Source = practice ? DocumentExport.Decode(p.Image) : ExportPreview.Document(book, index, Kind());
             }
             catch (Exception ex) when (ex is StudioException or InvalidDataException)
             {
@@ -289,6 +347,7 @@ public partial class MainWindow
         {
             approved.IsChecked = false;
             save.IsEnabled = false;
+            modeOptions.Visibility = Visible(Kind() == ExportKind.Walkthrough);
             video.Visibility = Visible(Kind() == ExportKind.Video);
             if (Kind() == ExportKind.Video)
             {
@@ -297,7 +356,7 @@ public partial class MainWindow
             }
             music.Visibility = sounds.Visibility = audio.Visibility = Visible(Kind() is ExportKind.Replay or ExportKind.Video);
             title.Visibility = Visible(Kind() != ExportKind.Video);
-            purpose.Visibility = requirements.Visibility = Visible(Kind() is not (ExportKind.Video or ExportKind.Replay));
+            purpose.Visibility = requirements.Visibility = Visible(Kind() is not (ExportKind.Video or ExportKind.Replay or ExportKind.Walkthrough));
             startScreen.Visibility = result.Visibility = Visible(Kind() == ExportKind.Skill);
             foreach (var box in new[] { title, purpose, requirements, startScreen, result }) controls.Children[controls.Children.IndexOf(box) - 1].Visibility = box.Visibility;
             warning.Visibility = Visible(Narrated());
@@ -307,7 +366,19 @@ public partial class MainWindow
         next.Click += (_, _) => { index++; Display(); save.IsEnabled = CanExport(); };
         format.SelectionChanged += (_, _) => Reset();
         resolution.SelectionChanged += (_, _) => Reset();
+        learnerModes.SelectionChanged += (_, _) => Reset();
         foreach (var box in new[] { title, purpose, requirements, startScreen, result }) box.TextChanged += (_, _) => Reset();
+        void ChangeWalkthroughOptions()
+        {
+            if (loadingWalkthroughOptions || Kind() != ExportKind.Walkthrough) return;
+            walkthrough[index] = new(sample.Text, join.IsChecked == true);
+            approved.IsChecked = false;
+            save.IsEnabled = false;
+            ReviewWalkthrough();
+        }
+        sample.TextChanged += (_, _) => ChangeWalkthroughOptions();
+        join.Checked += (_, _) => ChangeWalkthroughOptions();
+        join.Unchecked += (_, _) => ChangeWalkthroughOptions();
         audio.Checked += (_, _) => Reset();
         audio.Unchecked += (_, _) => Reset();
         sounds.Checked += (_, _) => Reset();
@@ -337,7 +408,13 @@ public partial class MainWindow
             }
             else
             {
-                var picker = new SaveFileDialog { Title = "Export reviewed tutorial", FileName = "Tutorial-" + kind + ext,
+                string suffix = kind == ExportKind.Walkthrough ? SelectedModes() switch
+                {
+                    WalkthroughModes.Guided => "-Guided",
+                    WalkthroughModes.Quiz => "-Quiz",
+                    _ => ""
+                } : "";
+                var picker = new SaveFileDialog { Title = "Export reviewed tutorial", FileName = "Tutorial-" + kind + suffix + ext,
                     Filter = $"{kind} (*{ext})|*{ext}", DefaultExt = ext, OverwritePrompt = true, AddExtension = true };
                 if (picker.ShowDialog(dialog) != true) return;
                 destination = picker.FileName;

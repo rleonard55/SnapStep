@@ -1,0 +1,598 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+  <title><!-- walkthrough-title --></title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #152944; --muted: #52647d; --line: #d9e3ef; --surface: #fff;
+      --canvas: #eef3f9; --blue: #174ccc; --blue-dark: #18357b; --blue-soft: #eaf1ff;
+      --green: #176348; --green-soft: #e5f5ed; --red: #9d2f25; --red-soft: #fff0eb;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: #f4f7fb; color: var(--ink); font: 1rem/1.5 'Segoe UI', system-ui, sans-serif; }
+    h1, h2, h3, p { margin: 0; overflow-wrap: anywhere; }
+    h1, h2, h3 { line-height: 1.16; }
+    h1:focus, h2:focus { outline: none; }
+    button, textarea { font: inherit; }
+    button {
+      min-height: 42px; padding: .55rem .95rem; border: 1px solid var(--line); border-radius: 9px;
+      background: var(--surface); color: var(--ink); font-weight: 650; cursor: pointer; text-align: center;
+    }
+    button:hover { background: var(--blue-soft); border-color: #b5c7ed; }
+    button:focus-visible, textarea:focus-visible, input:focus-visible { outline: 3px solid #4079e4; outline-offset: 3px; }
+    button.primary { background: var(--blue); border-color: var(--blue); color: white; }
+    button.primary:hover { background: #123ba2; border-color: #123ba2; }
+    button:disabled { opacity: .58; cursor: default; }
+    .top { background: var(--surface); border-bottom: 1px solid var(--line); }
+    .top-inner {
+      min-height: 62px; max-width: 1380px; margin: auto; padding: .6rem clamp(1rem, 3vw, 2.25rem);
+      display: flex; align-items: center; justify-content: space-between; gap: .85rem; flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: .7rem; font-weight: 750; }
+    .brand-mark {
+      width: 30px; height: 30px; border-radius: 8px; background: var(--blue);
+      display: grid; place-items: center; color: white; font-size: 1.05rem;
+    }
+    .top small { color: var(--muted); border-left: 1px solid var(--line); padding-left: .7rem; font-weight: 600; }
+    #restart { min-height: 36px; padding: .32rem .75rem; }
+    main { max-width: 1380px; margin: auto; padding: clamp(1rem, 3vw, 2.25rem); }
+    .overview { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(230px, 1fr); gap: 1.1rem; }
+    .hero {
+      min-width: 0; min-height: 338px; display: flex; flex-direction: column; align-items: start; justify-content: center;
+      gap: 1.1rem; padding: clamp(1.35rem, 5vw, 4.2rem); border-radius: 20px; color: #fff;
+      background: radial-gradient(ellipse at 93% 5%, #284a94, #142c62 61%, #12264f);
+    }
+    .hero h1 { max-width: 19ch; font-size: clamp(2rem, 5.1vw, 4rem); letter-spacing: -.035em; }
+    .hero p { max-width: 57ch; color: #e0eaff; }
+    .hero .primary { background: #fff; border-color: #fff; color: #163a8c; }
+    .hero .primary:hover { background: #eaf1ff; border-color: #eaf1ff; }
+    .mode-picker {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem;
+      width: 100%; max-width: 34rem; min-width: 0; border: 0; margin: 0; padding: 0;
+    }
+    .mode-picker legend { margin-bottom: .45rem; padding: 0; font-size: .86rem; font-weight: 650; }
+    .mode-picker label {
+      display: flex; align-items: start; gap: .45rem; padding: .6rem; border: 1px solid #9cb4eb80;
+      border-radius: 9px; cursor: pointer;
+    }
+    .mode-picker label:is(:hover, :has(:checked)) { background: #ffffff1c; border-color: #b6ceff; }
+    .mode-picker input { margin: .28em .12em 0 0; accent-color: #a4c4ff; flex: none; }
+    .mode-picker label span, .mode-picker label small { display: block; overflow-wrap: anywhere; }
+    .mode-picker label small { color: #e0eaff; }
+    .eyebrow { font-size: .78rem; letter-spacing: .08em; font-weight: 750; text-transform: uppercase; }
+    .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 15px; }
+    .overview-info { padding: clamp(1rem, 3vw, 1.8rem); display: grid; align-content: start; gap: 1rem; min-width: 0; }
+    .overview-info h2 { font-size: 1.25rem; }
+    #cover { display: block; max-width: 100%; width: 100%; max-height: 240px; object-fit: contain; border-radius: 9px; }
+    #overview-total, .overview-info > p { color: var(--muted); }
+    #overview-total { padding-top: .85rem; border-top: 1px solid var(--line); font-weight: 650; }
+    .session-title { font-size: clamp(1.45rem, 2.9vw, 2rem); letter-spacing: -.02em; margin-bottom: 1rem; }
+    .session { display: grid; grid-template-areas: 'progress work'; grid-template-columns: minmax(205px, 260px) minmax(0, 1fr);
+      align-items: start; gap: 1rem; }
+    .progress-panel { grid-area: progress; padding: 1rem; min-width: 0; }
+    .progress-panel h2 { font-size: 1.05rem; }
+    .progress-caption { display: flex; align-items: start; justify-content: space-between; gap: .45rem; margin: .55rem 0 .35rem; }
+    #progress-text { color: var(--muted); font-size: .86rem; }
+    #progress-percent { color: var(--blue-dark); font-size: .86rem; font-weight: 750; }
+    progress { display: block; width: 100%; height: 8px; border: 0; border-radius: 9px; background: #e4ebf6; color: var(--blue); }
+    progress::-webkit-progress-bar { background: #e4ebf6; border-radius: 9px; }
+    progress::-webkit-progress-value { background: var(--blue); border-radius: 9px; }
+    progress::-moz-progress-bar { background: var(--blue); border-radius: 9px; }
+    .track { list-style: none; margin: .85rem -3px 0; padding: 0 3px; display: grid; gap: 5px; max-height: 58vh; overflow: auto; }
+    .track li { display: grid; grid-template-columns: 2rem minmax(0, 1fr); gap: .6rem; padding: .55rem; border-radius: 9px; }
+    .track li[aria-current] { background: var(--blue-soft); }
+    .track-marker {
+      display: grid; place-items: center; align-self: start; width: 2rem; height: 2rem; border-radius: 8px;
+      background: #edf1f7; color: var(--muted); font-size: .8rem; font-weight: 750;
+    }
+    [aria-current] .track-marker { background: var(--blue); color: #fff; }
+    [data-complete] .track-marker { background: var(--green-soft); color: var(--green); }
+    .track-title { display: block; color: var(--ink); font-size: .87rem; font-weight: 650; overflow-wrap: anywhere; }
+    .track-status { display: block; color: var(--muted); font-size: .76rem; }
+    .workspace { grid-area: work; min-width: 0; }
+    .instruction-card { position: relative; padding: clamp(1rem, 2.2vw, 1.6rem); }
+    .prompt-head { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem .7rem; margin-bottom: .6rem; }
+    #position { color: var(--muted); font-size: .85rem; font-weight: 650; }
+    #kind { border-radius: 7px; background: var(--blue-soft); color: var(--blue-dark); padding: .2rem .5rem; }
+    #heading { font-size: clamp(1.34rem, 2.9vw, 2rem); letter-spacing: -.015em; }
+    #instruction { margin-top: .5rem; max-width: 76ch; }
+    .feedback { padding: .53rem .72rem; margin-top: .8rem; color: #173d90; background: var(--blue-soft); border-radius: 8px; }
+    .feedback:empty { padding: 0; margin: 0; }
+    .feedback[data-tone="success"] { color: var(--green); background: var(--green-soft); }
+    .feedback[data-tone="retry"] { color: var(--red); background: var(--red-soft); }
+    .controls { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .8rem; margin-top: .85rem; }
+    #key-tip { color: var(--muted); font-size: .85rem; }
+    #answer { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem .8rem; }
+    #sample-prompt { color: var(--muted); overflow-wrap: anywhere; }
+    #sample { display: inline-block; white-space: pre-wrap; color: var(--ink); background: var(--blue-soft); border-radius: 6px; padding: .15em .4em; }
+    .simulation { margin-top: .85rem; overflow: hidden; }
+    .screen-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: .6rem; padding: .5rem 1rem;
+      background: #eaf0f8; color: #334d71; font-size: .85rem; font-weight: 700;
+    }
+    .screen-bar span + span { color: var(--muted); font-weight: 550; }
+    #canvas { padding: clamp(.55rem, 2vw, 1.35rem); background: var(--canvas); }
+    #stage { position: relative; width: min(100%, var(--stage-width, 960px)); margin: auto; overflow: hidden;
+      background: #fff; border-radius: 5px; box-shadow: 0 1px 12px #142c6233; }
+    #frame { display: block; width: 100%; height: auto; }
+    #target, #entry { position: absolute; margin: 0; }
+    #target {
+      min-height: 0; padding: 0; border: 0; border-radius: 4px; cursor: pointer;
+      background: #2a65d90c; box-shadow: inset 0 0 0 2px var(--blue), inset 0 0 0 3px #fffe;
+    }
+    #target[data-action="Right-click"] { cursor: context-menu; }
+    @media (hover: hover) {
+      #target:hover { background: #2a65d922; box-shadow: inset 0 0 0 3px var(--blue), inset 0 0 0 4px #fffe; }
+      #entry:not(:focus, [aria-invalid="true"]):hover { border-color: var(--blue-dark); }
+    }
+    #target:active { background: #2a65d948; }
+    #target:is(.hint, :focus-visible) {
+      outline: 2px dashed var(--blue); outline-offset: 2px;
+      box-shadow: inset 0 0 0 3px var(--blue), inset 0 0 0 5px #fff, 0 0 0 2px #fff;
+    }
+    body[data-mode="quiz"] #target:not(:focus-visible) {
+      background: transparent; box-shadow: none; outline: 0; cursor: auto;
+    }
+    #entry {
+      resize: none; background: #fff; border: 2px solid var(--blue); border-radius: 4px; padding: 2px 4px;
+      line-height: 1.2; cursor: text;
+    }
+    #entry::placeholder { color: var(--muted); }
+    #entry[aria-invalid="true"] { border-color: var(--red); }
+    .question { margin-top: .9rem; }
+    .question fieldset { border: 0; padding: 0; margin: 0 0 .85rem; display: grid; gap: .55rem; min-width: 0; }
+    #choices { display: grid; gap: .55rem; }
+    .question label {
+      display: flex; align-items: start; gap: .7rem; padding: .72rem .9rem; border: 1px solid var(--line); border-radius: 9px;
+      cursor: pointer; overflow-wrap: anywhere;
+    }
+    .question input { margin-top: .3rem; accent-color: var(--blue); flex: none; }
+    .question label:hover, .question label:has(:checked) { background: var(--blue-soft); border-color: #9fb8f4; }
+    .completion { max-width: 860px; padding: clamp(1.1rem, 4vw, 2.6rem); margin: 0 auto; }
+    .completion h1 { font-size: clamp(1.8rem, 4vw, 2.9rem); margin: .4rem 0; }
+    .completion > p { color: var(--muted); }
+    .metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; margin: 1.15rem 0; }
+    .metrics div { border-radius: 10px; background: var(--canvas); padding: .75rem; min-width: 0; }
+    .metrics strong, .metrics span { display: block; }
+    .metrics strong { font-size: clamp(1.13rem, 3vw, 1.8rem); }
+    .metrics span { color: var(--muted); font-size: .86rem; overflow-wrap: anywhere; }
+    .recap { margin: .85rem 0 1rem; }
+    .recap summary { cursor: pointer; font-weight: 650; }
+    .recap ol { padding-left: 1.4rem; }
+    .recap li + li { margin-top: .35rem; }
+    dialog { max-width: min(420px, calc(100vw - 2rem)); border: 1px solid var(--line); border-radius: 14px; color: var(--ink); padding: 1.25rem; }
+    dialog::backdrop { background: #0f254878; }
+    dialog p { margin-top: .55rem; }
+    .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    @media (max-width: 740px) {
+      .overview { grid-template-columns: minmax(0, 1fr); }
+      .hero { min-height: 0; }
+      .session { grid-template-areas: 'progress' 'work'; grid-template-columns: minmax(0, 1fr); }
+      .track { display: none; }
+      .top small { font-size: .75rem; }
+      .simulation { margin-top: .65rem; }
+    }
+    @media (max-width: 420px) {
+      .mode-picker { grid-template-columns: minmax(0, 1fr); }
+    }
+    @media (forced-colors: active) {
+      #target { outline: 2px solid Highlight; outline-offset: -2px; }
+      #target:is(.hint, :focus-visible) { outline: 3px dashed Highlight; outline-offset: -3px; }
+    }
+  </style>
+</head>
+<body data-learner-modes="<!-- walkthrough-modes -->">
+  <header class="top">
+    <div class="top-inner">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">↗</span> SnapStep <small id="mode-name">Offline walkthrough</small></div>
+      <button id="restart" type="button" hidden>Restart</button>
+    </div>
+  </header>
+  <main>
+    <section id="overview" class="overview" hidden aria-labelledby="guide">
+      <div class="hero">
+        <h1 id="guide" tabindex="-1"></h1>
+        <p id="purpose" hidden></p>
+        <fieldset class="mode-picker" id="mode-picker" hidden>
+          <legend>Choose a mode</legend>
+          <label><input type="radio" name="mode" value="guided" aria-labelledby="guided-label" aria-describedby="guided-description" checked>
+            <span><strong id="guided-label">Guided practice</strong><small id="guided-description">See targets and use hints.</small></span>
+          </label>
+          <label><input type="radio" name="mode" value="quiz" aria-labelledby="quiz-label" aria-describedby="quiz-description">
+            <span><strong id="quiz-label">Quiz</strong><small id="quiz-description">Find targets on your own.</small></span>
+          </label>
+        </fieldset>
+        <button id="start" class="primary" type="button"><span id="start-label">Start practice</span> <span aria-hidden="true">→</span></button>
+      </div>
+      <aside class="panel overview-info" aria-labelledby="overview-heading">
+        <h2 id="overview-heading">What to expect</h2>
+        <img id="cover" alt="" hidden>
+        <p>Work through the simulation in order. Each correct response unlocks the next activity.</p>
+        <p id="overview-total"></p>
+      </aside>
+    </section>
+    <div id="active" hidden>
+      <h1 id="session-title" class="session-title"></h1>
+      <div class="session">
+        <aside class="panel progress-panel" aria-labelledby="progress-heading">
+          <h2 id="progress-heading">Your progress</h2>
+          <div class="progress-caption"><span id="progress-text"></span><span id="progress-percent" aria-hidden="true"></span></div>
+          <progress id="progress" aria-labelledby="progress-heading"></progress>
+          <ol id="track" class="track" aria-label="Activity checklist"></ol>
+        </aside>
+        <div class="workspace">
+          <section class="panel instruction-card" aria-labelledby="heading">
+            <div class="prompt-head"><span id="kind" class="eyebrow"></span><span id="position"></span></div>
+            <h2 id="heading" tabindex="-1"></h2>
+            <p id="instruction"></p>
+            <p id="feedback" class="feedback" role="status"></p>
+            <div class="controls" id="controls" hidden>
+              <button id="hint" type="button" hidden>Show hint</button>
+              <span id="key-tip" hidden>Keyboard: Tab to the target, then press Enter or Space.</span>
+              <form id="answer" hidden>
+                <p id="sample-prompt"><span id="sample-instruction"></span> <code id="sample"></code></p>
+                <button id="check" class="primary" type="submit">Check text</button>
+              </form>
+              <button id="finish" class="primary" type="button" hidden>Continue</button>
+            </div>
+            <form id="question" class="question" hidden>
+              <fieldset>
+                <legend class="visually-hidden">Choose one answer</legend>
+                <div id="choices"></div>
+              </fieldset>
+              <button class="primary" type="submit">Check answer</button>
+            </form>
+          </section>
+          <section id="simulation" class="panel simulation" aria-label="Simulation" hidden>
+            <div class="screen-bar"><span id="screen-label">Simulation</span><span id="screen-cue"></span></div>
+            <div id="canvas">
+              <div id="stage">
+                <img id="frame" alt="" draggable="false">
+                <button id="target" type="button" hidden></button>
+                <textarea id="entry" form="answer" placeholder="Type here" aria-label="Sample text entry" aria-describedby="instruction sample-prompt"
+                  autocomplete="off" spellcheck="false" maxlength="320" hidden></textarea>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+    <section id="complete" class="panel completion" hidden aria-labelledby="complete-title">
+      <h1 id="complete-title" tabindex="-1">Walkthrough complete</h1>
+      <p id="complete-intro"></p>
+      <div class="metrics">
+        <div><strong id="total-done"></strong><span>Activities completed</span></div>
+        <div><strong id="total-first"></strong><span>Correct on the first try</span></div>
+        <div id="hint-metric"><strong id="total-hints"></strong><span>Hints used</span></div>
+        <div id="retry-metric" hidden><strong id="total-retries"></strong><span>Incorrect attempts</span></div>
+      </div>
+      <details class="recap"><summary>Review your activities</summary><ol id="recap"></ol></details>
+      <button id="practice-again" class="primary" type="button">Practice again</button>
+    </section>
+    <noscript><p>This walkthrough needs JavaScript enabled in your browser.</p></noscript>
+  </main>
+  <dialog id="restart-dialog" aria-labelledby="restart-title">
+    <h2 id="restart-title">Restart practice?</h2>
+    <p>Your progress and feedback for this attempt will be cleared.</p>
+    <form method="dialog" class="controls">
+      <button id="keep-going" value="cancel" autofocus>Keep practicing</button>
+      <button value="restart" class="primary">Restart</button>
+    </form>
+  </dialog>
+  <script id="pages" type="application/json">[
+<!-- walkthrough-pages -->
+  </script>
+  <script>
+    'use strict';
+    const byId = id => document.getElementById(id);
+    const slides = JSON.parse(byId('pages').textContent);
+    const cover = slides[0]?.intro ? slides.shift() : null;
+    const questionAfter = slide => ({step: slide.step, action: 'Question', title: slide.question.Prompt, question: slide.question});
+    const pages = slides.flatMap(slide => [
+      slide,
+      ...(slide.afterClick ? [{...slide, ...slide.afterClick, action: 'Type', instruction: ''}] : []),
+      ...(slide.question ? [questionAfter(slide)] : [])
+    ]);
+    if (cover?.question) pages.unshift(questionAfter(cover));
+
+    const activities = pages.filter(page => page.action);
+    const totalSteps = Math.max(...pages.map(page => page.step));
+    const track = byId('track'), progress = byId('progress');
+    const heading = byId('heading'), feedback = byId('feedback'), position = byId('position');
+    const overview = byId('overview'), active = byId('active'), complete = byId('complete'), restart = byId('restart');
+    const simulation = byId('simulation'), stage = byId('stage'), frame = byId('frame');
+    const target = byId('target'), entry = byId('entry'), answer = byId('answer'), hint = byId('hint');
+    const controls = byId('controls'), finish = byId('finish'), question = byId('question'), choices = byId('choices');
+    const restartDialog = byId('restart-dialog');
+    const modePicker = byId('mode-picker'), modeName = byId('mode-name'), keyTip = byId('key-tip');
+    const learnerModes = document.body.dataset.learnerModes;
+    const actionLabels = {'Click': 'Click target', 'Right-click': 'Right-click target', 'Double-click': 'Double-click target',
+      'Type': 'Enter text', 'Question': 'Knowledge check'};
+    let index = 0, ready = false, doubleClickStarted = false;
+    const isQuiz = () => document.body.dataset.mode === 'quiz';
+    const selectedMode = () => learnerModes === 'both' ? modePicker.querySelector(':checked').value : learnerModes;
+    const modeLabel = mode => mode === 'quiz' ? 'Quiz' : 'Guided practice';
+
+    modePicker.hidden = learnerModes !== 'both';
+    byId('guide').textContent = byId('session-title').textContent = document.title;
+    if (cover) {
+      byId('purpose').textContent = cover.instruction;
+      byId('purpose').hidden = !cover.instruction;
+      byId('cover').src = 'data:image/png;base64,' + cover.image;
+      byId('cover').hidden = false;
+    }
+    const checks = activities.filter(page => page.action === 'Question').length;
+    const actions = activities.length - checks;
+    byId('overview-total').textContent = actions + (actions === 1 ? ' action' : ' actions') +
+      (checks ? ' · ' + checks + (checks === 1 ? ' knowledge check' : ' knowledge checks') : '');
+    progress.max = activities.length;
+    activities.forEach((page, order) => {
+      const row = document.createElement('li');
+      const marker = document.createElement('span'), description = document.createElement('div');
+      const label = document.createElement('span'), status = document.createElement('span');
+      marker.className = 'track-marker';
+      marker.setAttribute('aria-hidden', 'true');
+      label.className = 'track-title';
+      status.className = 'track-status';
+      label.textContent = page.title;
+      description.append(label, status);
+      row.append(marker, description);
+      track.append(row);
+      page.activity = {order: order + 1, row, marker, status};
+    });
+
+    function tell(message, tone = '') {
+      feedback.dataset.tone = tone;
+      feedback.textContent = message;
+    }
+
+    function setProgress(current) {
+      const done = activities.filter(page => page.activity.done).length;
+      progress.value = done;
+      byId('progress-text').textContent = done + ' of ' + activities.length + ' complete';
+      byId('progress-percent').textContent = Math.floor(100 * done / activities.length) + '%';
+      for (const {activity} of activities) {
+        const isCurrent = current?.activity === activity;
+        if (isCurrent) activity.row.setAttribute('aria-current', 'step');
+        else activity.row.removeAttribute('aria-current');
+        activity.row.toggleAttribute('data-complete', activity.done);
+        activity.marker.textContent = activity.done ? '✓' : activity.order;
+        activity.status.textContent = activity.done ? 'Complete' : isCurrent ? 'In progress' : 'Locked';
+      }
+    }
+
+    function home() {
+      ready = false;
+      index = 0;
+      delete document.body.dataset.mode;
+      modeName.textContent = learnerModes === 'both' ? 'Offline walkthrough' : modeLabel(learnerModes);
+      for (const {activity} of activities) Object.assign(activity, {done: false, misses: 0, hint: false});
+      active.hidden = complete.hidden = restart.hidden = true;
+      overview.hidden = false;
+      updateStartLabel();
+      byId('guide').focus();
+    }
+
+    function summary() {
+      active.hidden = restart.hidden = true;
+      complete.hidden = false;
+      byId('complete-intro').textContent = 'You finished ' + document.title + '.';
+      byId('total-done').textContent = activities.length;
+      byId('total-first').textContent = activities.filter(page => page.activity.misses === 0).length + ' / ' + activities.length;
+      byId('total-hints').textContent = activities.filter(page => page.activity.hint).length;
+      byId('total-retries').textContent = activities.reduce((count, page) => count + page.activity.misses, 0);
+      byId('hint-metric').hidden = isQuiz();
+      byId('retry-metric').hidden = !isQuiz();
+      byId('practice-again').textContent = isQuiz() ? 'Try quiz again' : 'Practice again';
+      const recap = byId('recap');
+      recap.replaceChildren();
+      for (const page of activities) {
+        const row = document.createElement('li');
+        const {misses, hint: usedHint} = page.activity;
+        const result = misses ? 'correct after ' + misses + (misses === 1 ? ' retry' : ' retries') : 'correct on first try';
+        row.textContent = page.title + ' · ' + result + (usedHint ? ' · hint used' : '');
+        recap.append(row);
+      }
+      byId('complete-title').focus();
+    }
+
+    function place(element, box) {
+      const [left, top, width, height] = box;
+      element.style.left = left * 100 + '%';
+      element.style.width = width * 100 + '%';
+      element.style.height = element === entry ? 'max(30px,' + height * 100 + '%)' : height * 100 + '%';
+      element.style.top = element === entry ? 'min(' + top * 100 + '%,calc(100% - 30px))' : top * 100 + '%';
+    }
+
+    function showTarget(page, label) {
+      place(target, page.target);
+      target.dataset.action = page.action;
+      target.setAttribute('aria-label', label + ': ' + page.title);
+      target.hidden = keyTip.hidden = false;
+    }
+
+    function showChoices(page) {
+      choices.replaceChildren();
+      page.question.Choices.forEach((choice, index) => {
+        const label = document.createElement('label'), radio = document.createElement('input'), text = document.createElement('span');
+        radio.type = 'radio';
+        radio.name = 'choice';
+        radio.value = index;
+        text.textContent = choice;
+        label.append(radio, text);
+        choices.append(label);
+      });
+      question.hidden = false;
+      ready = true;
+    }
+
+    async function show(previous = '') {
+      ready = doubleClickStarted = false;
+      const page = pages[index];
+      if (!page) { summary(); return; }
+      controls.hidden = simulation.hidden = question.hidden = target.hidden = entry.hidden = answer.hidden =
+        hint.hidden = finish.hidden = keyTip.hidden = true;
+      entry.value = '';
+      entry.removeAttribute('aria-invalid');
+      target.classList.remove('hint');
+      tell(previous, previous ? 'success' : '');
+      hint.textContent = 'Show hint';
+      hint.disabled = false;
+      setProgress(page);
+      position.textContent = page.activity ? 'Activity ' + page.activity.order + ' of ' + activities.length +
+        (page.step && totalSteps > 1 ? ' · Step ' + page.step + ' of ' + totalSteps : '') : '';
+      byId('kind').textContent = actionLabels[page.action] || (page.intro ? 'Introduction' : 'Review result');
+      heading.textContent = page.title;
+      const instruction = byId('instruction');
+      instruction.textContent = page.instruction || '';
+      instruction.hidden = !page.instruction;
+      heading.focus();
+      if (page.action === 'Question') { showChoices(page); return; }
+
+      frame.alt = page.title;
+      frame.src = 'data:image/png;base64,' + page.image;
+      try { await frame.decode(); }
+      catch {
+        if (active.hidden === false && pages[index] === page)
+          tell('This screenshot could not be opened. Ask the author to export the walkthrough again.', 'retry');
+        return;
+      }
+      if (active.hidden || pages[index] !== page) return;
+      const width = Math.min(1080, Math.max(360, Math.min(frame.naturalWidth * 1.55, 460 * frame.naturalWidth / frame.naturalHeight)));
+      stage.style.setProperty('--stage-width', width + 'px');
+      byId('screen-label').textContent = page.action ? 'Simulation' : 'Captured result';
+      byId('screen-cue').textContent = page.action ? actionLabels[page.action] : '';
+      simulation.hidden = controls.hidden = false;
+      if (page.action === 'Type') {
+        place(entry, page.target);
+        byId('sample-instruction').textContent = isQuiz() ? 'Find the field and enter this sample.' : 'Enter this sample in the highlighted field.';
+        byId('sample').textContent = page.sample;
+        answer.hidden = false;
+        if (isQuiz()) showTarget(page, 'Select field');
+        else entry.hidden = false;
+      } else if (page.action) {
+        showTarget(page, page.action);
+        hint.hidden = isQuiz();
+      } else {
+        finish.textContent = index === pages.length - 1 ? (isQuiz() ? 'Finish quiz' : 'Finish practice') : 'Continue';
+        finish.hidden = false;
+      }
+      ready = true;
+    }
+
+    function advance() {
+      const activity = pages[index].activity;
+      if (activity) activity.done = true;
+      index++;
+      void show(activity ? 'Correct. Activity complete.' : '');
+    }
+
+    function retry(message) {
+      pages[index].activity.misses++;
+      tell(message, 'retry');
+    }
+
+    function clickAction(event, action) {
+      event.stopPropagation();
+      if (!ready || target.hidden) return;
+      const expected = pages[index].action;
+      if (expected === 'Double-click' && action === 'Click') {
+        doubleClickStarted = true;
+        if (!isQuiz()) tell('Double-click the target to complete this activity.');
+      } else if (action === 'keyboard' || expected === 'Type' && action === 'Click' ||
+          expected === action && (action !== 'Double-click' || doubleClickStarted)) {
+        if (expected === 'Type') {
+          target.hidden = keyTip.hidden = true;
+          entry.hidden = false;
+          tell('');
+          entry.focus();
+        } else advance();
+      } else retry('Use the action described in the instruction.');
+    }
+
+    function updateStartLabel() {
+      byId('start-label').textContent = selectedMode() === 'quiz' ? 'Start quiz' : 'Start practice';
+    }
+
+    modePicker.addEventListener('change', updateStartLabel);
+    byId('start').addEventListener('click', () => {
+      document.body.dataset.mode = selectedMode();
+      modeName.textContent = modeLabel(document.body.dataset.mode);
+      overview.hidden = complete.hidden = true;
+      active.hidden = restart.hidden = false;
+      void show();
+    });
+    byId('practice-again').addEventListener('click', home);
+    restart.addEventListener('click', () => {
+      restartDialog.returnValue = '';
+      byId('restart-title').textContent = isQuiz() ? 'Restart quiz?' : 'Restart practice?';
+      byId('keep-going').textContent = isQuiz() ? 'Keep going' : 'Keep practicing';
+      restartDialog.showModal();
+    });
+    restartDialog.addEventListener('close', () => { if (restartDialog.returnValue === 'restart') home(); });
+    target.addEventListener('click', event => {
+      if (event.detail <= 1) clickAction(event, event.detail === 0 ? 'keyboard' : 'Click');
+      else event.stopPropagation();
+    });
+    target.addEventListener('dblclick', event => clickAction(event, 'Double-click'));
+    target.addEventListener('contextmenu', event => {
+      event.preventDefault();
+      clickAction(event, 'Right-click');
+    });
+    function outsideTarget() {
+      retry(isQuiz() ? 'Try a different area of the screen.' : 'That click was outside the outlined area. Try again.');
+    }
+    stage.addEventListener('click', event => {
+      if (ready && event.target === frame && !target.hidden)
+        outsideTarget();
+    });
+    stage.addEventListener('contextmenu', event => {
+      if (ready && !target.hidden) {
+        event.preventDefault();
+        outsideTarget();
+      }
+    });
+    hint.addEventListener('click', () => {
+      if (!ready || isQuiz() || target.hidden) return;
+      pages[index].activity.hint = true;
+      target.classList.add('hint');
+      hint.textContent = 'Hint shown';
+      target.focus();
+      tell('Use the dashed outline to find the target.');
+    });
+    answer.addEventListener('submit', event => {
+      event.preventDefault();
+      if (!ready || pages[index].action !== 'Type') return;
+      if (entry.hidden) { retry('Select the field on the recorded screen first.'); return; }
+      if (entry.value === pages[index].sample) advance();
+      else {
+        retry('The text does not match the sample. Check the capitalization and spaces.');
+        entry.setAttribute('aria-invalid', 'true');
+        entry.focus();
+      }
+    });
+    entry.addEventListener('input', () => entry.removeAttribute('aria-invalid'));
+    entry.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' || event.isComposing || !ready || pages[index].action !== 'Type' ||
+          !event.ctrlKey && (event.shiftKey || pages[index].sample.includes('\n'))) return;
+      event.preventDefault();
+      answer.requestSubmit();
+    });
+    question.addEventListener('submit', event => {
+      event.preventDefault();
+      if (!ready || pages[index].action !== 'Question') return;
+      const response = choices.querySelector('input:checked');
+      if (!response) { tell('Choose an answer first.'); choices.querySelector('input').focus(); return; }
+      if (Number(response.value) === pages[index].question.Correct) advance();
+      else retry('That answer is incorrect. Try another option.');
+    });
+    finish.addEventListener('click', () => { if (ready && !pages[index].action) advance(); });
+    home();
+  </script>
+</body>
+</html>

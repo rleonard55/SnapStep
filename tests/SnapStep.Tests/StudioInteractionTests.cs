@@ -246,7 +246,6 @@ public sealed partial class StudioWorkflowTests
             }
             var controls = Descendants(dialog).ToArray();
             var options = controls.OfType<CheckBox>().ToArray();
-            Assert.Equal(3, options.Length);
             var sounds = options.Single(c => AutomationProperties.GetName(c) == "Include action sounds");
             var music = controls.OfType<MusicPicker>().Single();
             var track = controls.OfType<ComboBox>().Single(c => AutomationProperties.GetName(c) == "Background music");
@@ -256,8 +255,10 @@ public sealed partial class StudioWorkflowTests
             var approved = options.Single(c => AutomationProperties.GetName(c).StartsWith("I reviewed"));
             var save = controls.OfType<Button>().Single(b => b.Content as string == "Export…");
             var format = controls.OfType<ComboBox>().Single(c => AutomationProperties.GetName(c) == "Export format");
+            var learnerModes = controls.OfType<ComboBox>().Single(c => AutomationProperties.GetName(c) == "Learner modes");
             var resolution = controls.OfType<ComboBox>().Single(c => AutomationProperties.GetName(c) == "MP4 resolution");
             var videoOptions = (StackPanel)resolution.Parent;
+            Assert.Equal(WalkthroughModes.Both, learnerModes.SelectedValue);
             Assert.Equal(720, ((VideoPreset)resolution.SelectedItem).Height);
             Assert.True(narration.IsChecked);
             Assert.False(approved.IsChecked);
@@ -281,6 +282,7 @@ public sealed partial class StudioWorkflowTests
                     RenderStudio(dialog, "preview-" + kind);
                 }
                 Assert.Equal(kind == ExportKind.Video, videoOptions.Visibility == Visibility.Visible);
+                Assert.Equal(kind == ExportKind.Walkthrough, ((StackPanel)learnerModes.Parent).Visibility == Visibility.Visible);
                 Assert.Equal(kind is ExportKind.Video or ExportKind.Replay, narration.Visibility == Visibility.Visible);
                 Assert.Equal(narration.Visibility, sounds.Visibility);
                 Assert.Equal(narration.Visibility, music.Visibility);
@@ -293,6 +295,40 @@ public sealed partial class StudioWorkflowTests
                 Assert.False(save.IsEnabled);
                 approved.IsChecked = true;
             }
+            learnerModes.SelectedValue = WalkthroughModes.Quiz;
+            Assert.Equal(WalkthroughModes.Quiz, learnerModes.SelectedValue);
+            Assert.Contains(controls.OfType<TextBlock>(), block => block.Text.StartsWith("Learners start in Quiz"));
+            Assert.False(approved.IsChecked);
+            Assert.False(save.IsEnabled);
+            approved.IsChecked = true;
+            Assert.True(save.IsEnabled);
+            learnerModes.SelectedValue = WalkthroughModes.Guided;
+            Assert.Contains(controls.OfType<TextBlock>(), block => block.Text.StartsWith("Learners start in Guided practice"));
+            Assert.False(approved.IsChecked);
+            var walkthroughSample = controls.OfType<TextBox>().Single(b =>
+                AutomationProperties.GetName(b) == "Sample text for this action");
+            var join = options.Single(c => AutomationProperties.GetName(c) == "Join the previous walkthrough step");
+            var nextSlide = controls.OfType<Button>().Single(b => b.Content as string == "Next");
+            var previousSlide = controls.OfType<Button>().Single(b => b.Content as string == "Previous");
+            for (int i = 0; i < 3; i++) Push(nextSlide);
+            Assert.Equal(Visibility.Visible, walkthroughSample.Visibility);
+            Assert.Equal("EXAMPLE-720", walkthroughSample.Text);
+            Assert.Equal(Visibility.Visible, join.Visibility);
+            join.IsChecked = true;
+            Assert.False(approved.IsChecked);
+            walkthroughSample.Clear();
+            approved.IsChecked = true;
+            Assert.False(save.IsEnabled);
+            walkthroughSample.Text = "TRAINING-123";
+            Assert.False(approved.IsChecked);
+            approved.IsChecked = true;
+            Assert.True(save.IsEnabled);
+            Push(previousSlide);
+            Push(nextSlide);
+            Assert.Equal("TRAINING-123", walkthroughSample.Text);
+            Assert.True(join.IsChecked);
+            for (int i = 0; i < 3; i++) Push(previousSlide);
+            format.SelectedIndex = (int)ExportKind.Skill;
             var markdown = controls.OfType<TextBox>().Single(b => AutomationProperties.GetName(b) == "Skill file preview");
             Assert.True(markdown.IsReadOnly);
             Assert.Equal(Visibility.Visible, markdown.Visibility);

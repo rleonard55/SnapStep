@@ -66,7 +66,7 @@ public sealed partial class StudioWorkflowTests
     });
 
     [Fact]
-    public Task QuestionEditsPersistAndExportOnlyToReplay() => Sta(async () =>
+    public Task QuestionEditsPersistAndStayOutOfArticle() => Sta(async () =>
     {
         var folder = Directory.CreateTempSubdirectory("SnapStep_questions_");
         try

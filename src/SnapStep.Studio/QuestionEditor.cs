@@ -84,7 +84,7 @@ public partial class MainWindow
         {
             timeline.EditQuestion(revision, step.Id, result);
             Refresh();
-            Show(result == null ? "Question removed. Undo can restore it." : "Question saved for offline HTML replay. Undo restores the previous version.");
+            Show(result == null ? "Question removed. Undo can restore it." : "Question saved for offline HTML exports. Undo restores the previous version.");
         }
         catch (StudioException ex) { Show(ex.Message, true); }
         catch (Exception ex) when (ProjectFailure(ex)) { Show("Could not save the question to this project.", true); }

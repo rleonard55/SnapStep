@@ -2,12 +2,13 @@ using System.IO;
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using System.Windows;
 using System.Windows.Media.Imaging;
 using SnapStep.Core;
 
 namespace SnapStep.Studio;
 
-internal enum ExportKind { Replay, Article, Word, Pdf, Video, Skill }
+internal enum ExportKind { Replay, Article, Word, Pdf, Video, Skill, Walkthrough }
 
 internal sealed record TutorialPage(string Title, string Instruction, string Action, string Input, string Script,
     int Seconds, double[][] Route, byte[] Image)
@@ -21,6 +22,8 @@ internal sealed record TutorialPage(string Title, string Instruction, string Act
     internal SoundCue[] Sounds { get; init; } = [];
     internal double InputStart { get; init; }
     internal double[]? TypingSize { get; init; }
+    internal double[]? WalkthroughField { get; init; }
+    internal bool HasWalkthroughImage { get; init; } = true;
     internal CameraShot Camera { get; init; } = CameraShot.Wide;
     internal StepQuestion? Question { get; init; }
     internal double? ShortenedDuration { get; init; }
@@ -45,6 +48,8 @@ internal sealed record TutorialExport(long Revision, string Title, string Purpos
     internal MusicSelection Music { get; init; } = MusicSelection.Default;
     internal string StartingScreen { get; init; } = "";
     internal string ExpectedResult { get; init; } = "";
+    internal WalkthroughOptions[]? Walkthrough { get; init; }
+    internal WalkthroughModes LearnerModes { get; init; } = WalkthroughModes.Both;
     internal CameraShot CameraAt(int index) => Pages[index].Camera.Between(
         index > 0 ? Pages[index - 1].Camera : null, index + 1 < Pages.Length ? Pages[index + 1].Camera : null);
     internal string Introduction => Purpose.Length > 0 ? Purpose : Pages[0].IsTitleCard ? Pages[0].Instruction : "";
@@ -96,6 +101,10 @@ internal sealed record TutorialExport(long Revision, string Title, string Purpos
         var exported = demo with { Input = input };
         double duration = ActionSounds.Duration(exported, step.Seconds);
         var field = demo.Action == Gesture.TypeText && input.Length > 0 ? TypingPlayback.Size(frame) : null;
+        var typingBounds = demo.Action == Gesture.TypeText ||
+            (demo.Action is Gesture.Click or Gesture.RightClick or Gesture.DoubleClick && input.Length > 0)
+            ? TypingPlayback.Field(new(0, 0, frame.Width, frame.Height), new(demo.Target.X, demo.Target.Y), TypingPlayback.Size(frame))
+            : Rect.Empty;
         var measured = FocusOutline.Measured(frame, demo);
         var area = measured ?? FocusOutline.Area(new(0, 0, frame.Width, frame.Height), new(demo.Target.X, demo.Target.Y), field);
         return new(step.Title, step.Instruction, action, input,
@@ -107,6 +116,8 @@ internal sealed record TutorialExport(long Revision, string Title, string Purpos
             Sounds = step.IsTitleCard ? [] : ActionSounds.Schedule(exported, step.Seconds),
             InputStart = ActionSounds.InputStart(demo, step.Seconds),
             TypingSize = field,
+            WalkthroughField = typingBounds.IsEmpty ? null : [typingBounds.X / frame.Width, typingBounds.Y / frame.Height,
+                typingBounds.Width / frame.Width, typingBounds.Height / frame.Height],
             MeasuredControl = measured != null,
             ControlRole = measured != null || demo.Target == new Pixel(frame.X, frame.Y) && demo.Action == frame.Gesture
                 ? frame.ControlRole : null,
@@ -145,6 +156,7 @@ internal sealed record TutorialExport(long Revision, string Title, string Purpos
                 await using var writer = new StreamWriter(temp, false, new UTF8Encoding(false));
                 if (kind == ExportKind.Skill) writer.Write(SkillExport.Render(this, ct));
                 else if (kind == ExportKind.Article) Article(writer, ct);
+                else if (kind == ExportKind.Walkthrough) await WalkthroughExport.WriteAsync(writer, this, progress, ct);
                 else await ReplayAsync(writer, speak, progress, ct);
             }
             ct.ThrowIfCancellationRequested();
