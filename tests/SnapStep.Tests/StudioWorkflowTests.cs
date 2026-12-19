@@ -139,7 +139,8 @@ public sealed partial class StudioWorkflowTests
     [Fact]
     public Task SurfaceDrawMoveResizeReorderAndCancel() => Sta(() =>
     {
-        var surface = new AnnotationSurface(Screenshot.Original) { Tool = MarkKind.Outline };
+        var surface = new AnnotationSurface(Screenshot.Original);
+        surface.Arm(MarkKind.Outline);
         Assert.True(surface.Begin(new(90, 56)));
         surface.MoveTo(new(360, 224));
         Assert.Equal(new Pixel(40, 40), surface.Active!.End);
@@ -156,7 +157,7 @@ public sealed partial class StudioWorkflowTests
         surface.MoveTo(new(700, 200));
         surface.Finish(true);
         Assert.Equal(new Pixel(20, 20), surface.Active!.Start);
-        surface.Tool = MarkKind.Arrow;
+        surface.Arm(MarkKind.Arrow);
         surface.Begin(new(720, 112));
         surface.MoveTo(new(720, 336));
         surface.Finish(false);

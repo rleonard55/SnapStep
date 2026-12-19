@@ -134,10 +134,12 @@ internal static class SlideImage
         Write(dc, s.Button, 594, 415, 18, Brushes.White, 190);
     }
 
+    internal static SolidColorBrush MarkInk(MarkColor color) => Ink(color switch { MarkColor.Red => "#C33236", MarkColor.Gold => "#926000",
+        MarkColor.Violet => "#733BC1", _ => "#075EBC" });
+
     internal static void DrawMark(DrawingContext dc, Annotation mark, AnnotationLayout layout)
     {
-        var color = Ink(mark.Color switch { MarkColor.Red => "#C33236", MarkColor.Gold => "#926000",
-            MarkColor.Violet => "#733BC1", _ => "#075EBC" });
+        var color = MarkInk(mark.Color);
         var pen = new Pen(color, 4) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
         var a = layout.Coord(mark.Start);
         var b = layout.Coord(mark.End);

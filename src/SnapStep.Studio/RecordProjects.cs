@@ -403,18 +403,19 @@ public partial class MainWindow
 
     private Border? recordingBubble;
     private Border? recordingMarker;
-    private void AddRecordingLabel(Demonstration demo)
+    private void AddRecordingLabel(Demonstration demo, string? instruction = null)
     {
-        var step = Active;
+        var step = DisplayStep;
+        instruction ??= Instruction.Text;
         var point = Frame;
         if (point.Gesture == Gesture.Result)
         {
             recordingBubble = recordingMarker = null;
             StepDetails.Text = $"{step.Evidence} · Final screen · {point.Width} × {point.Height}" + (step.Hidden ? " · Hidden" : "");
-            if (Instruction.Text != Recording.ResultInstruction)
+            if (instruction != Recording.ResultInstruction)
             {
                 var caption = new Border { Background = Palette("Surface"), Padding = new(12, 7, 12, 7),
-                    MaxWidth = 850, Child = Text(Instruction.Text, 16, true), CornerRadius = new(6) };
+                    MaxWidth = 850, Child = Text(instruction, 16, true), CornerRadius = new(6) };
                 Canvas.SetBottom(caption, 12);
                 Canvas.SetLeft(caption, 12);
                 RecordedCanvas.Children.Add(recordingBubble = caption);
@@ -427,7 +428,7 @@ public partial class MainWindow
             Canvas.SetTop(item, top);
             RecordedCanvas.Children.Add(item);
         }
-        var label = Text(Instruction.Text, 16, true);
+        var label = Text(instruction, 16, true);
         label.MaxWidth = 284;
         label.MaxHeight = 200;
         label.TextTrimming = TextTrimming.CharacterEllipsis;
@@ -435,7 +436,7 @@ public partial class MainWindow
         {
             Child = label, Background = Palette("Surface"), BorderBrush = Palette("Edge"), BorderThickness = new(1),
             Padding = new(42, 9, 10, 9), CornerRadius = new(8), MaxWidth = 338, MinHeight = 40,
-            ToolTip = Instruction.Text
+            ToolTip = instruction
         };
         bubble.Measure(new(338, 510));
         var area = InteractionArea(demo);

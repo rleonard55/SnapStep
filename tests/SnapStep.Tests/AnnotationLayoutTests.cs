@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using SnapStep.Core;
@@ -9,6 +10,47 @@ namespace SnapStep.Tests;
 
 public sealed partial class StudioWorkflowTests
 {
+    [Fact]
+    public Task AnnotationHistoryRestoresEditsAndPreservesRedoAfterCanceledGesture() => Sta(() =>
+    {
+        var original = new Annotation(1, MarkKind.Outline, new(8, 30), new(18, 50), MarkColor.Blue, "");
+        var surface = new AnnotationSurface(Screenshot.Original with { Marks = [original] });
+        surface.SetBackground(SlideImage.Render(Screenshot.Original, 900, 560, null));
+
+        Assert.True(surface.Nudge(Key.Left, large: true));
+        var nudged = surface.Active!;
+        Assert.Equal(new Pixel(0, 30), nudged.Start);
+        Assert.Equal(new Pixel(10, 50), nudged.End);
+        Assert.True(surface.Nudge(Key.Left, large: false));
+        Assert.Equal(nudged, surface.Active);
+        surface.ChangeHistory(false);
+        Assert.Equal(original, surface.Active);
+        Assert.False(surface.CanUndo);
+
+        surface.Arm(MarkKind.Arrow);
+        Assert.True(surface.Begin(new(270, 112)));
+        surface.MoveTo(new(540, 224));
+        Assert.True(surface.CancelGesture());
+        Assert.Equal(original, Assert.Single(surface.Layers));
+        Assert.True(surface.CanRedo);
+        surface.ChangeHistory(true);
+        Assert.Equal(nudged, surface.Active);
+
+        surface.SetStyle(MarkColor.Violet, "D");
+        surface.SetStyle(MarkColor.Violet, "Do", captionEdit: true);
+        surface.SetStyle(MarkColor.Violet, "Done", captionEdit: true);
+        surface.ChangeHistory(false);
+        Assert.Equal("D", surface.Active!.Caption);
+        surface.ChangeHistory(false);
+        Assert.Equal(nudged, surface.Active);
+        surface.Remove();
+        Assert.False(surface.CanRedo);
+        Assert.Empty(surface.Layers);
+        surface.ChangeHistory(false);
+        Assert.Equal(nudged, surface.Active);
+        return Task.CompletedTask;
+    });
+
     [Theory]
     [InlineData(404, 668)]
     [InlineData(600, 600)]

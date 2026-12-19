@@ -181,13 +181,7 @@ public partial class MainWindow
         Pixel? fieldSize = Frame.Gesture == Gesture.TypeText && Active.Demo == null && Active.Visual == null &&
             typingCrops.TryGetValue(Active.SourceIndex, out var size) ? size : null;
         if (fieldSize == null && !LocalOcr.NeedsLabel(Active, Frame)) return;
-        OcrPanel.Visibility = Visibility.Visible;
-        if (LocalOcrEnabled.IsChecked != true)
-        {
-            OcrResult.Text = "Local OCR is off. Enable it in Settings for suggestions.";
-            return;
-        }
-        OcrResult.Text = fieldSize != null ? "Checking the field image on this PC…" : "Reading the area around this click on this PC…";
+        if (LocalOcrEnabled.IsChecked != true) return;
         var step = Active;
         var frame = Frame;
         var point = CurrentDemo.Target;
@@ -201,18 +195,24 @@ public partial class MainWindow
             if (fieldSize != null)
             {
                 typingSuggestion = label;
-                OcrResult.Text = label == null ? "No clear text. Enter the example below." : $"Check local OCR   ·   {label}";
-                UseOcr.Visibility = Visible(label != null);
-                return;
+                if (label == null) return;
+                OcrResult.Text = $"Check local OCR   ·   {label}";
             }
-            localSuggestion = LocalOcr.Suggest(label, frame, step);
-            OcrResult.Text = localSuggestion == null ? "No clear label near the click. You can edit the instruction below." :
-                $"Suggested target   ·   {localSuggestion.Label}";
-            UseOcr.Visibility = Visible(localSuggestion != null);
+            else
+            {
+                localSuggestion = LocalOcr.Suggest(label, frame, step);
+                if (localSuggestion == null) return;
+                OcrResult.Text = $"Suggested target   ·   {localSuggestion.Label}";
+            }
+            OcrPanel.Visibility = UseOcr.Visibility = Visibility.Visible;
         }
         catch (Exception ex) when (WindowImages.Unavailable(ex) || ProjectFailure(ex) || ex is COMException or TimeoutException)
         {
-            if (ocrJob == job) OcrResult.Text = "Local recognition unavailable. You can still edit this step.";
+            if (ocrJob == job)
+            {
+                OcrResult.Text = "Local recognition unavailable.";
+                OcrPanel.Visibility = Visibility.Visible;
+            }
         }
         finally { if (ocrJob == job) ocrJob = null; }
     }

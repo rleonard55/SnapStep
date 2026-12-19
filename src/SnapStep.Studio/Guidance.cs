@@ -66,7 +66,7 @@ public partial class MainWindow
     {
         loadingCue = true;
         CancelPick();
-        CueEditor.Visibility = Visible(demo.Action != Gesture.Result);
+        CueEditor.Visibility = CuePrecision.Visibility = Visible(demo.Action != Gesture.Result);
         ActionKind.SelectedIndex = Array.IndexOf(EditableActions, demo.Action);
         MotionKind.SelectedIndex = (int)demo.Motion;
         SetPoint(TargetX, TargetY, demo.Target);
@@ -89,7 +89,7 @@ public partial class MainWindow
     {
         var action = SelectedAction;
         var shortcut = action == Gesture.Shortcut;
-        EndRow.Visibility = Visible(action is Gesture.Drag or Gesture.Move);
+        PickEnd.Visibility = EndRow.Visibility = Visible(action is Gesture.Drag or Gesture.Move);
         BendRow.Visibility = Visible((CursorMotion)MotionKind.SelectedIndex == CursorMotion.Via);
         CueCaption.Text = shortcut ? "Keyboard shortcut" :
             action == Gesture.TypeText ? "Text to type" : "Type after action (optional)";
@@ -145,6 +145,7 @@ public partial class MainWindow
     private void PreviewCue()
     {
         if (!initialized || !HasProject || loadingCue) return;
+        UpdateGuidedDraft();
         CueLayout();
         Demonstration demo;
         try { demo = ReadCue(); }
@@ -246,7 +247,8 @@ public partial class MainWindow
         if (pickPoint == button.Tag as string) { CancelPick(); return; }
         pickPoint = (string)button.Tag;
         Overlay.Cursor = Cursors.Cross;
-        Show($"Click the canvas to set the {button.Content.ToString()!.ToLowerInvariant()}. Esc cancels.");
+        var label = pickPoint == "Bend" ? "via point" : pickPoint == "End" ? "end point" : "target";
+        Show($"Click the canvas to set the {label}. Esc cancels.");
     }
 
     private void CancelPick()

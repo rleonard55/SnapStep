@@ -70,13 +70,15 @@ public partial class MainWindow : Window
         Position.ItemsSource = new[] { "left", "above", "below" };
         this.synthesize = synthesize ?? ((voice, script, ct) => reader.SynthesizeAsync(voice, script, 1, ct));
         this.loadVoices = loadVoices ?? reader.LoadVoicesAsync;
-        playNarration = speak ?? ((voice, script, rate) => reader.SpeakAsync(voice, script, rate, cache: audioCache));
+        playNarration = speak ?? ((voice, script, rate) => reader.SpeakAsync(voice, script, rate,
+            cache: stepPreview == null || script == SlideNarration.Script(Active) ? audioCache : null));
         try { preferredVoice = profile.ReadVoice() ?? preferredVoice; }
         catch (Exception ex) when (ProjectFailure(ex))
         { Show("Could not load the saved voice. Using Microsoft Ava."); }
         defaultVoice = preferredVoice;
         ReadCachedVoices();
         ConfigurePlayer();
+        ConfigureEditorCommands();
         tick.Tick += Tick;
         initialized = true;
         UpdateVoiceToggle();
@@ -184,6 +186,7 @@ public partial class MainWindow : Window
     private void Refresh()
     {
         if (!HasProject) return;
+        if (stepPreview != null) StopPlayback();
         if (projectFile != null) (recording, localImages) = (projectFile.Recording, projectFile.Images);
         var snapshot = timeline.Current;
         if (snapshot.Revision != audioRevision)
@@ -342,7 +345,7 @@ public partial class MainWindow : Window
     private void PositionSample(Demonstration demo)
     {
         var (x, y) = demo.Target;
-        var step = Active;
+        var step = DisplayStep;
         int n = step.SourceIndex + 1;
         Bubble.Measure(new(294, double.PositiveInfinity));
         var height = Bubble.DesiredSize.Height;
@@ -371,12 +374,15 @@ public partial class MainWindow : Window
         mode = next;
         Properties.Visibility = GuidedActions.Visibility = Visible(next == Mode.Guided);
         UpdateChatLayout();
-        AssistantTab.Header = timeline.Pending == null ? "Assistant" : "Review edits";
+        string assistantLabel = timeline.Pending == null ? "Assistant" : "Review edits";
+        AssistantTabLabel.Text = assistantLabel;
+        System.Windows.Automation.AutomationProperties.SetName(AssistantTab, assistantLabel);
         InspectorTabs.SelectedItem = next == Mode.Guided ? Guided : AssistantTab;
         if (next == Mode.Guided) PaneScroll.ScrollToHome();
         UpdateMcp();
         UpdateOcr();
         if (next == Mode.Assistant && timeline.Pending == null) RestoreAssistant();
+        UpdateGuidedDraft();
     }
 
     private void SelectStep(string id)
@@ -396,6 +402,7 @@ public partial class MainWindow : Window
     private void AssistantClick(object sender, RoutedEventArgs e)
     {
         if (!ConfirmDiscard()) return;
+        StopPlayback();
         SetPane(Mode.Assistant);
         Refresh();
     }
@@ -425,7 +432,7 @@ public partial class MainWindow : Window
 
     private Edit Field(string name, string value) => new(selected, Active.Evidence, name, value);
 
-    private void SaveClick(object sender, RoutedEventArgs e) => Run(() => SaveGuidance([
+    private StepCommand[] GuidedCommands() => [
         new EditStepText(selected, Active.Evidence, TextPart.Title, TitleInput.Text),
         new EditStepText(selected, Active.Evidence, TextPart.Instruction, Instruction.Text),
         new EditStepText(selected, Active.Evidence, TextPart.Narration, Narration.Text),
@@ -433,7 +440,20 @@ public partial class MainWindow : Window
         new StepCommand.Property(selected, Active.Evidence, "placement", (string)Position.SelectedItem),
         new StepCommand.Property(selected, Active.Evidence, "hidden", HideStep.IsChecked == true ? "true" : "false"),
         .. DesignChanges()
-    ]));
+    ];
+
+    private void SaveClick(object sender, RoutedEventArgs e) => Run(() => SaveGuidance(GuidedCommands()));
+
+    private void DiscardGuidedClick(object sender, RoutedEventArgs e)
+    {
+        if (!ConfirmDiscard()) return;
+        StopPlayback();
+        var offset = PaneScroll.VerticalOffset;
+        Refresh();
+        PaneScroll.ScrollToVerticalOffset(offset);
+        SaveButton.Focus();
+        Show("");
+    }
 
     private void ExampleDuration(object sender, RoutedEventArgs e) => Run(() => Commit([Field("seconds", "6")]));
     private void ExamplePosition(object sender, RoutedEventArgs e) => Run(() =>

@@ -232,6 +232,48 @@ public sealed partial class StudioWorkflowTests
     });
 
     [Fact]
+    public Task SingleStepPreviewWaitsForDraftNarrationAndReturnsToTheSameStep() => Sta(async () =>
+    {
+        var folder = Directory.CreateTempSubdirectory("SnapStep_step_preview_");
+        try
+        {
+            using var profile = new LocalProfile(folder.FullName);
+            var narrated = new List<string>();
+            var speech = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var studio = new MainWindow(profile, false, new(null, TimeProvider.System), speak: (_, script, _) =>
+            {
+                narrated.Add(script);
+                return speech.Task;
+            });
+            Push(studio.Narrate);
+            studio.SwitchTo(null);
+            studio.Guided.IsSelected = true;
+            Push(studio.Narrate);
+            double priorSeek = studio.Seek.Value;
+            var spans = studio.Seek.Segments;
+            const string draft = "Take a moment to read the draft.";
+            studio.Narration.Text = draft;
+            Push(studio.PreviewCurrentStep);
+            Assert.Equal(draft, Assert.Single(narrated));
+            studio.AdvanceStepPreview(4, 1);
+            Assert.Equal(0, studio.ActionPosition);
+            Assert.Equal(priorSeek, studio.Seek.Value);
+            speech.SetResult(true);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            while (studio.PlayerStatus.Text == "Narrating…") await Task.Delay(20, timeout.Token);
+            studio.AdvanceStepPreview(120, 1);
+            Assert.True(studio.Seek.IsEnabled);
+            Assert.Same(spans, studio.Seek.Segments);
+            Assert.Equal(priorSeek, studio.Seek.Value);
+            Assert.Equal(draft, studio.Narration.Text);
+            Assert.Single(narrated);
+            studio.Narration.Clear();
+            studio.Close();
+        }
+        finally { folder.Delete(true); }
+    });
+
+    [Fact]
     public Task NarrationToggleKeepsTheScrubberPositionAndTimingWhilePaused() => Sta(() =>
     {
         var folder = Directory.CreateTempSubdirectory("SnapStep_mute_scrubber_");

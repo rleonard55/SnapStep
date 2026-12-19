@@ -77,7 +77,7 @@ public partial class MainWindow
 
     private void PrepareEffects()
     {
-        cues = displayed == null || PlaybackSounds.IsChecked != true ? [] : ActionSounds.Schedule(displayed, Active.Seconds);
+        cues = displayed == null || PlaybackSounds.IsChecked != true ? [] : ActionSounds.Schedule(displayed, DisplayStep.Seconds);
         if (PlaybackSounds.IsChecked != true) return;
         effects ??= new EffectPlayer(() =>
         {
@@ -119,6 +119,7 @@ public partial class MainWindow
             var elapsed = clock.Elapsed.TotalSeconds;
             clock.Restart();
             var rate = Rates[Math.Max(0, Speed.SelectedIndex)];
+            if (stepPreview != null) { AdvanceStepPreview(elapsed * rate, rate); return; }
             double next = playhead + elapsed * rate;
             if (speaking)
             {
@@ -190,6 +191,12 @@ public partial class MainWindow
 
     private void SpeechFinished()
     {
+        if (stepPreview is { } preview)
+        {
+            preview.Narration = preview.Elapsed;
+            UpdateTransport();
+            return;
+        }
         Retime(playhead - segment.Start - ActionPosition);
         UpdateTransport();
     }
@@ -207,7 +214,7 @@ public partial class MainWindow
     private void UpdateTransport()
     {
         UpdatePosition();
-        PlayerStatus.Text = speaking ? "Narrating…" : Active.Hidden ? "Hidden in preview" : "";
+        PlayerStatus.Text = speaking ? "Narrating…" : stepPreview != null ? "Previewing step…" : Active.Hidden ? "Hidden in preview" : "";
         AutomationProperties.SetItemStatus(Seek, Active.Hidden ? PlayerStatus.Text :
             $"Step {timeline.Current.Steps.Take(StepIndex + 1).Count(s => !s.Hidden)} of {timeline.Current.Steps.Count(s => !s.Hidden)} · {ScrubAction(Active)} · {Active.Title}");
         PreviousButton.IsEnabled = timeline.Current.Steps.Take(StepIndex).Any(s => !s.Hidden);
@@ -277,29 +284,37 @@ public partial class MainWindow
     private void Play(bool restart)
     {
         if (!HasProject || editingImage) return;
+        if (stepPreview != null) StopPlayback();
         if (Dirty) { Show("Save your changes to preview them.", true); return; }
         if (reviewing || busy != null || recordingWorkflow) return;
         if (player.IsEnabled) StopPlayback();
         CancelPick();
         if (restart) SyncPlayer();
         Locate(restart ? 0 : playhead);
+        StartPlayback(restart || playhead == 0);
+        if (playhead - segment.Start < voiceLengths[Active.Id]) SpeakSlide();
+    }
+
+    private void StartPlayback(bool restartMusic)
+    {
         ClearOcr();
         Properties.IsEnabled = GuidedActions.IsEnabled = false;
-        PlayIcon.Data = Geometry.Parse("M0 0 H5 V16 H0 Z M9 0 H14 V16 H9 Z");
-        AutomationProperties.SetName(PlayButton, "Pause preview");
+        PlayIcon.Data = Geometry.Parse(stepPreview == null ? "M0 0 H5 V16 H0 Z M9 0 H14 V16 H9 Z" : StopOutline);
+        AutomationProperties.SetName(PlayButton, stepPreview == null ? "Pause preview" : "Stop step preview");
         clock.Restart();
         effects?.Stop();
         PrepareEffects();
-        PlayMusic(restart || playhead == 0);
+        PlayMusic(restartMusic);
         player.Start();
         RenderPosition();
-        if (playhead - segment.Start < voiceLengths[Active.Id]) SpeakSlide();
     }
 
     private void StopPlayback(bool keepFrame = false)
     {
+        var preview = stepPreview;
+        stepPreview = null;
         bool wasNarrating = speaking;
-        if (speaking && playhead - segment.Start >= voiceLengths[Active.Id])
+        if (preview == null && speaking && playhead - segment.Start >= voiceLengths[Active.Id])
             Retime(playhead - segment.Start + .1);
         player.Stop();
         if (!keepFrame) ResetCamera();
@@ -307,10 +322,11 @@ public partial class MainWindow
         effects?.Stop();
         StopVoice();
         clock.Reset();
-        if (wasNarrating && HasProject) UpdateTransport();
         Properties.IsEnabled = GuidedActions.IsEnabled = true;
         PlayIcon.Data = Geometry.Parse("M0 0 L14 8 0 16 Z");
         AutomationProperties.SetName(PlayButton, playhead >= Seek.Maximum ? "Replay" : "Play preview");
+        if (preview != null) RestoreStepPreview(preview);
+        else if (wasNarrating && HasProject) UpdateTransport();
     }
 
     private void PlayerKeyDown(object sender, KeyEventArgs e)
@@ -318,7 +334,7 @@ public partial class MainWindow
         if (e.IsRepeat || !initialized) return;
         if (editingImage)
         {
-            if (e.Key == Key.Escape) { CancelImageEdit(); e.Handled = true; }
+            ScreenshotEditorKeyDown(e);
             return;
         }
         if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.O)

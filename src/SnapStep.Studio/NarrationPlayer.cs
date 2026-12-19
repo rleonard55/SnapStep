@@ -93,6 +93,7 @@ public partial class MainWindow
 
     private void StopVoice()
     {
+        if (speaking && stepPreview is { } preview) preview.Narration = Math.Max(preview.Narration, preview.Elapsed);
         speaking = false;
         utterance++;
         reader.Cancel();
@@ -140,13 +141,13 @@ public partial class MainWindow
         int id = ++utterance;
         speaking = true;
         UpdateTransport();
-        bool success = await playNarration(preferredVoice, SlideNarration.Script(Active), Rates[Math.Max(0, Speed.SelectedIndex)]);
+        bool success = await playNarration(preferredVoice, SlideNarration.Script(DisplayStep), Rates[Math.Max(0, Speed.SelectedIndex)]);
         if (id != utterance || closed || !player.IsEnabled) return;
         speaking = false;
         SpeechFinished();
         if (!success)
         {
-            DisableVoice();
+            if (stepPreview == null) DisableVoice();
             Show("Edge could not finish narration. Check the connection or choose another voice in Voice settings.", true);
         }
     }

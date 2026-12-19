@@ -32,7 +32,7 @@ public partial class MainWindow
         var next = draftDesign with { Background = CoverColors.Text.Trim(), Artwork = artwork, Badge = CoverBadge.Text.Trim() };
         if (next.Background != "Photo") next = next with { Photo = null };
         try { next.Validate(); }
-        catch (StudioException) { invalidDesign = true; return; }
+        catch (StudioException) { invalidDesign = true; UpdateGuidedDraft(); return; }
         invalidDesign = false;
         draftDesign = next;
         PreviewCue();

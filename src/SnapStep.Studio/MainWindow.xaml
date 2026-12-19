@@ -9,6 +9,69 @@
     PreviewKeyDown="PlayerKeyDown" Loaded="WindowLoaded" Closed="WindowClosed" SizeChanged="WindowSizeChanged">
     <Window.Resources>
         <DropShadowEffect x:Key="TargetGlow" Color="#9970FF" ShadowDepth="0" BlurRadius="16" Opacity=".65"/>
+        <Style x:Key="InsetScrollBar" TargetType="ScrollBar">
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Height" Value="14"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollBar">
+                        <ControlTemplate.Resources>
+                            <Style x:Key="ScrollPage" TargetType="RepeatButton">
+                                <Setter Property="Focusable" Value="False"/>
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="RepeatButton">
+                                            <Border Background="Transparent"/>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ControlTemplate.Resources>
+                        <Track x:Name="PART_Track" Orientation="{TemplateBinding Orientation}">
+                            <Track.DecreaseRepeatButton>
+                                <RepeatButton x:Name="PageBack" Style="{StaticResource ScrollPage}" Command="ScrollBar.PageLeftCommand"/>
+                            </Track.DecreaseRepeatButton>
+                            <Track.IncreaseRepeatButton>
+                                <RepeatButton x:Name="PageForward" Style="{StaticResource ScrollPage}" Command="ScrollBar.PageRightCommand"/>
+                            </Track.IncreaseRepeatButton>
+                            <Track.Thumb>
+                                <Thumb>
+                                    <Thumb.Template>
+                                        <ControlTemplate TargetType="Thumb">
+                                            <Grid Background="Transparent">
+                                                <Border x:Name="Grip" CornerRadius="3" Height="6" Background="{DynamicResource Muted}"/>
+                                            </Grid>
+                                            <ControlTemplate.Triggers>
+                                                <DataTrigger Binding="{Binding Orientation, RelativeSource={RelativeSource AncestorType=ScrollBar}}" Value="Vertical">
+                                                    <Setter TargetName="Grip" Property="Height" Value="Auto"/>
+                                                    <Setter TargetName="Grip" Property="Width" Value="6"/>
+                                                </DataTrigger>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Grip" Property="Background" Value="{DynamicResource Ink}"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Thumb.Template>
+                                </Thumb>
+                            </Track.Thumb>
+                        </Track>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="Orientation" Value="Vertical">
+                                <Setter TargetName="PART_Track" Property="IsDirectionReversed" Value="True"/>
+                                <Setter TargetName="PageBack" Property="Command" Value="ScrollBar.PageUpCommand"/>
+                                <Setter TargetName="PageForward" Property="Command" Value="ScrollBar.PageDownCommand"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="Orientation" Value="Vertical">
+                    <Setter Property="Height" Value="Auto"/>
+                    <Setter Property="Width" Value="14"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
         <Style x:Key="InsetVerticalScroll" TargetType="ScrollViewer">
             <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
             <Setter Property="HorizontalScrollBarVisibility" Value="Disabled"/>
@@ -24,54 +87,29 @@
                                     Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
                                     CanContentScroll="{TemplateBinding CanContentScroll}"/>
                             <ScrollBar x:Name="PART_VerticalScrollBar" Grid.Column="1" Orientation="Vertical"
-                                    Width="14" Margin="5,0,0,0" Focusable="False"
+                                    Margin="5,0,0,0" Style="{StaticResource InsetScrollBar}"
                                     Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}"
                                     Maximum="{TemplateBinding ScrollableHeight}" ViewportSize="{TemplateBinding ViewportHeight}"
-                                    Value="{TemplateBinding VerticalOffset}">
-                                <ScrollBar.Template>
-                                    <ControlTemplate TargetType="ScrollBar">
-                                        <ControlTemplate.Resources>
-                                            <Style x:Key="ScrollPage" TargetType="RepeatButton">
-                                                <Setter Property="Focusable" Value="False"/>
-                                                <Setter Property="Template">
-                                                    <Setter.Value>
-                                                        <ControlTemplate TargetType="RepeatButton">
-                                                            <Border Background="Transparent"/>
-                                                        </ControlTemplate>
-                                                    </Setter.Value>
-                                                </Setter>
-                                            </Style>
-                                        </ControlTemplate.Resources>
-                                        <Track x:Name="PART_Track" Orientation="Vertical" IsDirectionReversed="True">
-                                            <Track.DecreaseRepeatButton>
-                                                <RepeatButton Style="{StaticResource ScrollPage}" Command="ScrollBar.PageUpCommand"/>
-                                            </Track.DecreaseRepeatButton>
-                                            <Track.IncreaseRepeatButton>
-                                                <RepeatButton Style="{StaticResource ScrollPage}" Command="ScrollBar.PageDownCommand"/>
-                                            </Track.IncreaseRepeatButton>
-                                            <Track.Thumb>
-                                                <Thumb>
-                                                    <Thumb.Template>
-                                                        <ControlTemplate TargetType="Thumb">
-                                                            <Border x:Name="Grip" Width="6" CornerRadius="3" Background="{DynamicResource Muted}"/>
-                                                            <ControlTemplate.Triggers>
-                                                                <Trigger Property="IsMouseOver" Value="True">
-                                                                    <Setter TargetName="Grip" Property="Background" Value="{DynamicResource Ink}"/>
-                                                                </Trigger>
-                                                            </ControlTemplate.Triggers>
-                                                        </ControlTemplate>
-                                                    </Thumb.Template>
-                                                </Thumb>
-                                            </Track.Thumb>
-                                        </Track>
-                                    </ControlTemplate>
-                                </ScrollBar.Template>
-                            </ScrollBar>
+                                    Value="{TemplateBinding VerticalOffset}"/>
                         </Grid>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
+        <ControlTemplate x:Key="AnnotationViewportTemplate" TargetType="ScrollViewer">
+            <Grid>
+                <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <ScrollContentPresenter x:Name="PART_ScrollContentPresenter" ClipToBounds="True"
+                                        Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"/>
+                <ScrollBar x:Name="PART_VerticalScrollBar" Grid.Column="1" Orientation="Vertical" Style="{StaticResource InsetScrollBar}"
+                           Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}" Maximum="{TemplateBinding ScrollableHeight}"
+                           ViewportSize="{TemplateBinding ViewportHeight}" Value="{TemplateBinding VerticalOffset}"/>
+                <ScrollBar x:Name="PART_HorizontalScrollBar" Grid.Row="1" Orientation="Horizontal" Style="{StaticResource InsetScrollBar}"
+                           Visibility="{TemplateBinding ComputedHorizontalScrollBarVisibility}" Maximum="{TemplateBinding ScrollableWidth}"
+                           ViewportSize="{TemplateBinding ViewportWidth}" Value="{TemplateBinding HorizontalOffset}"/>
+            </Grid>
+        </ControlTemplate>
         <Style TargetType="TextBlock">
             <Setter Property="VerticalAlignment" Value="Center"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
@@ -718,7 +756,10 @@
                     <RowDefinition Height="Auto" MinHeight="60"/><RowDefinition Height="*"/><RowDefinition Height="Auto" MinHeight="36"/>
                 </Grid.RowDefinitions>
                 <DockPanel x:Name="StepHeader" Margin="22,0">
-                    <Button x:Name="EditImage" Content="Edit screenshot" DockPanel.Dock="Right" Click="EditImageClick" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                    <Button x:Name="EditImage" DockPanel.Dock="Right" Click="EditImageClick" VerticalAlignment="Center"
+                            Margin="6,0,0,0" Width="37" Padding="0" ToolTip="Edit screenshot" AutomationProperties.Name="Edit screenshot"/>
+                    <Button x:Name="PreviewCurrentStep" DockPanel.Dock="Right" Click="PreviewCurrentStepClick"
+                            VerticalAlignment="Center" Margin="8,0,0,0" Content="Preview this step"/>
                     <TextBlock x:Name="StepNumber" Style="{StaticResource Small}" Margin="0,0,12,0"/>
                     <TextBlock x:Name="StepTitle" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
                 </DockPanel>
@@ -790,7 +831,21 @@
                     <Border.Effect><DropShadowEffect BlurRadius="12" Opacity=".14" ShadowDepth="2"/></Border.Effect>
                 </Border>
                 <StackPanel Grid.Row="2" Margin="22,0,22,6">
-                    <TextBlock x:Name="Source" Style="{StaticResource Small}" TextWrapping="Wrap" Visibility="Collapsed"/>
+                    <DockPanel LastChildFill="True">
+                        <StackPanel x:Name="ScreenshotControls" DockPanel.Dock="Right" Orientation="Horizontal" Visibility="Collapsed">
+                            <ComboBox x:Name="ScreenshotZoom" Width="78" Margin="8,0,0,0" VerticalAlignment="Center"
+                                      AutomationProperties.Name="Screenshot zoom" SelectionChanged="ScreenshotZoomChanged"
+                                      ToolTip="Zoom. Pan with Space+drag or middle-drag.">
+                                <ComboBoxItem Content="Fit" Tag="0"/>
+                                <ComboBoxItem Content="100%" Tag="100"/>
+                                <ComboBoxItem Content="150%" Tag="150"/>
+                                <ComboBoxItem Content="200%" Tag="200"/>
+                                <ComboBoxItem Content="300%" Tag="300"/>
+                                <ComboBoxItem Content="400%" Tag="400"/>
+                            </ComboBox>
+                        </StackPanel>
+                        <TextBlock x:Name="Source" Style="{StaticResource Small}" TextWrapping="Wrap" VerticalAlignment="Center" Visibility="Collapsed"/>
+                    </DockPanel>
                     <Expander x:Name="StepDetailsPanel" HorizontalAlignment="Left" AutomationProperties.Name="Step details">
                         <Expander.Header>
                             <TextBlock Text="Step details" Foreground="{DynamicResource Ink}"/>
@@ -907,55 +962,67 @@
                                 <Button Click="ResetTitleDesign" Content="Reset design" Style="{StaticResource Flat}" HorizontalAlignment="Left" Foreground="{DynamicResource Blue}"/>
                             </StackPanel>
                             <StackPanel x:Name="CueEditor">
-                                <Grid>
-                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
-                                    <StackPanel Margin="0,0,6,0">
-                                        <TextBlock Style="{StaticResource Label}" Text="Action"/>
-                                        <ComboBox x:Name="ActionKind" AutomationProperties.Name="Demonstrated action"/>
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="1">
-                                        <TextBlock Style="{StaticResource Label}" Text="Mouse path"/>
-                                        <ComboBox x:Name="MotionKind" AutomationProperties.Name="Mouse path"/>
-                                    </StackPanel>
-                                </Grid>
+                                <TextBlock Style="{StaticResource Label}" Text="Action"/>
+                                <DockPanel LastChildFill="True">
+                                    <Button x:Name="PickTarget" DockPanel.Dock="Right" Click="PickPointClick" Tag="Target"
+                                            Content="Set target" Margin="8,0,0,0" ToolTip="Choose target on the canvas"/>
+                                    <ComboBox x:Name="ActionKind" AutomationProperties.Name="Demonstrated action"/>
+                                </DockPanel>
+                                <Button x:Name="PickEnd" Click="PickPointClick" Tag="End" Content="Set end point"
+                                        HorizontalAlignment="Left" Margin="0,6,0,0" ToolTip="Choose end point on the canvas"/>
                                 <TextBlock x:Name="CueCaption" Style="{StaticResource Label}" Text="Example text"/>
                                 <TextBox x:Name="CueInput" MaxLength="320" MinHeight="38" AcceptsReturn="True" MaxHeight="100" AutomationProperties.Name="Keyboard input"/>
                                 <TextBlock x:Name="CueHint" Style="{StaticResource Small}" Margin="0,5,0,0"/>
-                                <TextBlock Text="Drag points on the canvas or enter X and Y" Style="{StaticResource Label}"/>
-                                <Grid x:Name="TargetRow" Margin="0,7,0,0">
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="72"/><ColumnDefinition Width="72"/></Grid.ColumnDefinitions>
-                                    <Button x:Name="PickTarget" Click="PickPointClick" Tag="Target" FontSize="12" Content="Target" Padding="5,3" Margin="0,0,6,0" ToolTip="Choose target on the canvas"/>
-                                    <TextBox Grid.Column="1" x:Name="TargetX" AutomationProperties.Name="Target X" MaxLength="5" Padding="5" Margin="0,0,6,0"/>
-                                    <TextBox Grid.Column="2" x:Name="TargetY" AutomationProperties.Name="Target Y" MaxLength="5" Padding="5"/>
-                                </Grid>
-                                <Grid x:Name="EndRow" Margin="0,7,0,0">
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="72"/><ColumnDefinition Width="72"/></Grid.ColumnDefinitions>
-                                    <Button x:Name="PickEnd" Click="PickPointClick" Tag="End" FontSize="12" Content="End point" Padding="5,3" Margin="0,0,6,0" ToolTip="Choose end point on the canvas"/>
-                                    <TextBox Grid.Column="1" x:Name="EndX" AutomationProperties.Name="End point X" MaxLength="5" Padding="5" Margin="0,0,6,0"/>
-                                    <TextBox Grid.Column="2" x:Name="EndY" AutomationProperties.Name="End point Y" MaxLength="5" Padding="5"/>
-                                </Grid>
-                                <Grid x:Name="BendRow" Margin="0,7,0,0">
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="72"/><ColumnDefinition Width="72"/></Grid.ColumnDefinitions>
-                                    <Button x:Name="PickBend" Click="PickPointClick" Tag="Bend" FontSize="12" Content="Via point" Padding="5,3" Margin="0,0,6,0" ToolTip="Choose via point on the canvas"/>
-                                    <TextBox Grid.Column="1" x:Name="BendX" AutomationProperties.Name="Via point X" MaxLength="5" Padding="5" Margin="0,0,6,0"/>
-                                    <TextBox Grid.Column="2" x:Name="BendY" AutomationProperties.Name="Via point Y" MaxLength="5" Padding="5"/>
-                                </Grid>
-                                <DockPanel Margin="0,5,0,0">
-                                    <Button Content="Reset action" Click="ResetCueClick" Style="{StaticResource Flat}" FontSize="12" Foreground="{DynamicResource Blue}" DockPanel.Dock="Right"/>
-                                    <TextBlock x:Name="FrameLabel" Style="{StaticResource Small}"/>
-                                </DockPanel>
                             </StackPanel>
-                            <Grid>
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="110"/><ColumnDefinition/></Grid.ColumnDefinitions>
-                                <StackPanel Margin="0,0,8,0">
-                                    <TextBlock Style="{StaticResource Label}" Text="Seconds"/>
-                                    <TextBox x:Name="Seconds" MaxLength="3" AutomationProperties.Name="Duration in seconds"/>
+                            <Expander x:Name="PositionAndTiming" Header="Position &amp; timing"
+                                      Style="{StaticResource ChatExpander}" Margin="0,12,0,0">
+                                <StackPanel>
+                                    <StackPanel x:Name="CuePrecision">
+                                        <TextBlock Style="{StaticResource Label}" Text="Mouse path"/>
+                                        <ComboBox x:Name="MotionKind" AutomationProperties.Name="Mouse path"/>
+                                        <Grid Margin="0,7,0,0">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="72"/><ColumnDefinition Width="72"/></Grid.ColumnDefinitions>
+                                            <TextBlock Text="Coordinates" VerticalAlignment="Center" Style="{StaticResource Small}"/>
+                                            <TextBlock Grid.Column="1" Text="X" Style="{StaticResource Small}" Margin="5,0,0,0"/>
+                                            <TextBlock Grid.Column="2" Text="Y" Style="{StaticResource Small}" Margin="5,0,0,0"/>
+                                        </Grid>
+                                        <Grid Margin="0,4,0,0">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="72"/><ColumnDefinition Width="72"/></Grid.ColumnDefinitions>
+                                            <TextBlock Text="Target" VerticalAlignment="Center" Style="{StaticResource Small}"/>
+                                            <TextBox Grid.Column="1" x:Name="TargetX" AutomationProperties.Name="Target X" MaxLength="5" Padding="5" Margin="0,0,6,0"/>
+                                            <TextBox Grid.Column="2" x:Name="TargetY" AutomationProperties.Name="Target Y" MaxLength="5" Padding="5"/>
+                                        </Grid>
+                                        <Grid x:Name="EndRow" Margin="0,7,0,0">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="72"/><ColumnDefinition Width="72"/></Grid.ColumnDefinitions>
+                                            <TextBlock Text="End point" VerticalAlignment="Center" Style="{StaticResource Small}"/>
+                                            <TextBox Grid.Column="1" x:Name="EndX" AutomationProperties.Name="End point X" MaxLength="5" Padding="5" Margin="0,0,6,0"/>
+                                            <TextBox Grid.Column="2" x:Name="EndY" AutomationProperties.Name="End point Y" MaxLength="5" Padding="5"/>
+                                        </Grid>
+                                        <Grid x:Name="BendRow" Margin="0,7,0,0">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="72"/><ColumnDefinition Width="72"/></Grid.ColumnDefinitions>
+                                            <Button x:Name="PickBend" Click="PickPointClick" Tag="Bend" FontSize="12" Content="Set via point" Padding="5,3"
+                                                    Margin="0,0,6,0" HorizontalAlignment="Left" ToolTip="Choose via point on the canvas"/>
+                                            <TextBox Grid.Column="1" x:Name="BendX" AutomationProperties.Name="Via point X" MaxLength="5" Padding="5" Margin="0,0,6,0"/>
+                                            <TextBox Grid.Column="2" x:Name="BendY" AutomationProperties.Name="Via point Y" MaxLength="5" Padding="5"/>
+                                        </Grid>
+                                        <DockPanel Margin="0,5,0,0">
+                                            <Button Content="Reset action" Click="ResetCueClick" Style="{StaticResource Flat}" FontSize="12" Foreground="{DynamicResource Blue}" DockPanel.Dock="Right"/>
+                                            <TextBlock x:Name="FrameLabel" Style="{StaticResource Small}"/>
+                                        </DockPanel>
+                                    </StackPanel>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="90"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                        <StackPanel Margin="0,0,8,0">
+                                            <TextBlock Style="{StaticResource Label}" Text="Seconds"/>
+                                            <TextBox x:Name="Seconds" MaxLength="3" AutomationProperties.Name="Duration in seconds"/>
+                                        </StackPanel>
+                                        <StackPanel x:Name="PositionPanel" Grid.Column="1">
+                                            <TextBlock Style="{StaticResource Label}" Text="Callout position"/>
+                                            <ComboBox x:Name="Position" AutomationProperties.Name="Callout position"/>
+                                        </StackPanel>
+                                    </Grid>
                                 </StackPanel>
-                                <StackPanel x:Name="PositionPanel" Grid.Column="1">
-                                    <TextBlock Style="{StaticResource Label}" Text="Callout position"/>
-                                    <ComboBox x:Name="Position" AutomationProperties.Name="Callout position"/>
-                                </StackPanel>
-                            </Grid>
+                            </Expander>
                             <CheckBox x:Name="HideStep" Content="Hide this step in preview" Margin="0,14,0,14"/>
                             <Expander x:Name="NarrationSection" Style="{StaticResource ChatExpander}" AutomationProperties.Name="Narration">
                                 <Expander.Header>
@@ -1029,11 +1096,18 @@
                 </ScrollViewer>
                 <StackPanel Grid.Row="2">
                     <Border x:Name="GuidedActions" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="0,8,0,0">
-                        <Grid>
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                            <Button x:Name="SaveButton" Content="Save changes" Style="{StaticResource Primary}" Click="SaveClick"/>
-                            <Button x:Name="AskAssistant" Grid.Column="1" Content="Ask assistant" Margin="8,0,0,0" Click="AssistantClick"/>
-                        </Grid>
+                        <StackPanel>
+                            <DockPanel x:Name="GuidedDraftBar" Visibility="Collapsed" Margin="0,0,0,6">
+                                <Button x:Name="DiscardGuided" DockPanel.Dock="Right" Content="Discard" Style="{StaticResource Flat}"
+                                        Click="DiscardGuidedClick" AutomationProperties.Name="Discard step changes"/>
+                                <TextBlock Text="Unsaved changes" Style="{StaticResource Small}" AutomationProperties.LiveSetting="Polite"/>
+                            </DockPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <Button x:Name="SaveButton" Content="Save changes" Style="{StaticResource Primary}" Click="SaveClick"/>
+                                <Button x:Name="AskAssistant" Grid.Column="1" Content="Ask assistant" Margin="8,0,0,0" Click="AssistantClick"/>
+                            </Grid>
+                        </StackPanel>
                     </Border>
                     <Button x:Name="CancelRequest" Click="CancelClick" Content="Cancel request" Visibility="Collapsed" Margin="0,6,0,0"/>
                     <Border Style="{StaticResource Tile}" Margin="0,10,0,0" x:Name="NoticeBox">

@@ -57,6 +57,54 @@ public partial class MainWindow
             Child = new Canvas { Width = 16, Height = 16, Children = { outline } } };
     }
 
+    private const string SaveOutline = "M2,1 H12 L15,4 V15 H1 V1 Z M4,1 V6 H11 V1 M4,15 V9 H12 V15";
+    private const string ExportOutline = "M7,2 H2 V14 H14 V9 M7,9 L14,2 M10,2 H14 V6";
+    private const string PlayOutline = "M4,2 L14,8 L4,14 Z";
+    private const string StopOutline = "M3,3 H13 V13 H3 Z";
+    private const string AssistantOutline = "M8,1 C8,5 11,8 15,8 C11,8 8,11 8,15 C8,11 5,8 1,8 C5,8 8,5 8,1 Z";
+
+    private TextBlock AssistantTabLabel = null!;
+
+    private static StackPanel IconLabel(Control control, string outline, TextBlock label)
+    {
+        label.Margin = new(6, 0, 0, 0);
+        return new StackPanel { Orientation = Orientation.Horizontal, Children = { OutlineIcon(control, outline), label } };
+    }
+
+    private static void SetCommandIcon(Button button, string label, string outline)
+    {
+        button.Content = IconLabel(button, outline, new TextBlock { Text = label });
+        System.Windows.Automation.AutomationProperties.SetName(button, label);
+    }
+
+    private void ConfigureEditorCommands()
+    {
+        Guided.Header = IconLabel(Guided, "M2,2 H14 V14 H2 Z M5,6 L6,7 L8,5 M10,6 H12 M5,10 H12",
+            new TextBlock { Text = "Guided" });
+        System.Windows.Automation.AutomationProperties.SetName(Guided, "Guided");
+        AssistantTabLabel = new TextBlock { Text = "Assistant" };
+        AssistantTab.Header = IconLabel(AssistantTab, AssistantOutline, AssistantTabLabel);
+        SetCommandIcon(ExportProject, "Export…", ExportOutline);
+        SetCommandIcon(NewRecording, "New recording", "M8,2 A6,6 0 1 1 8,14 A6,6 0 1 1 8,2 M8,6 A2,2 0 1 1 8,10 A2,2 0 1 1 8,6");
+        SetCommandIcon(SaveButton, "Save changes", SaveOutline);
+        SetCommandIcon(AskAssistant, "Ask assistant", AssistantOutline);
+        SetCommandIcon(PickTarget, "Set target", "M8,3 A5,5 0 1 1 8,13 A5,5 0 1 1 8,3 M8,1 V5 M8,11 V15 M1,8 H5 M11,8 H15");
+        EditImage.Content = OutlineIcon(EditImage, "M7,2 H2 V14 H14 V9 M6,11 L7,8 L13,2 L15,4 L9,10 Z");
+        UpdateStepPreviewCommand();
+        Narration.TextChanged += (_, _) => UpdateGuidedDraft();
+        TitleInput.TextChanged += (_, _) => UpdateGuidedDraft();
+        Seconds.TextChanged += (_, _) => UpdateGuidedDraft();
+        Position.SelectionChanged += (_, _) => UpdateGuidedDraft();
+        HideStep.Checked += (_, _) => UpdateGuidedDraft();
+        HideStep.Unchecked += (_, _) => UpdateGuidedDraft();
+    }
+
+    private void UpdateGuidedDraft()
+    {
+        if (!initialized || loadingCue || !HasProject) return;
+        GuidedDraftBar.Visibility = Visible(Dirty);
+    }
+
     private static int DisplaySeconds(Step step) => step.IsTitleCard ? TitleCard.MinimumSeconds(step.Seconds) : step.Seconds;
 
     private DockPanel ActionSummary(Step item, Gesture gesture, string action)

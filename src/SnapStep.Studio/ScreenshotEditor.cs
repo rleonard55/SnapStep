@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -51,6 +52,7 @@ public partial class MainWindow
 
     private bool editingImage;
     private bool imageChanged;
+    private AnnotationViewport? annotationViewport;
 
     private void EditImageClick(object sender, RoutedEventArgs e)
     {
@@ -77,13 +79,41 @@ public partial class MainWindow
         if (DiscardImage()) EndImageEdit();
     }
 
+    private void ScreenshotEditorKeyDown(KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            if (Keyboard.FocusedElement is ComboBox { IsDropDownOpen: true } or ComboBoxItem) return;
+            if (annotationViewport?.CancelPan() != true && annotationViewport?.Surface.CancelGesture() != true)
+                CancelImageEdit();
+            e.Handled = true;
+        }
+        else if (Keyboard.FocusedElement is not TextBoxBase { IsUndoEnabled: true })
+        {
+            var modifiers = Keyboard.Modifiers;
+            bool redo = modifiers == ModifierKeys.Control && e.Key == Key.Y ||
+                modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.Z;
+            if (!redo && (modifiers != ModifierKeys.Control || e.Key != Key.Z)) return;
+            annotationViewport?.Surface.ChangeHistory(redo);
+            e.Handled = true;
+        }
+    }
+
+    private void ScreenshotZoomChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ScreenshotZoom.SelectedItem is ComboBoxItem { Tag: string value } &&
+            int.TryParse(value, out int percent))
+            annotationViewport?.SetZoom(percent == 0 ? null : percent / 100d);
+    }
+
     private void ImageMode(bool editing)
     {
         ProjectActions.IsEnabled = ProjectTools.IsEnabled = Settings.IsEnabled =
             PlayerView.IsEnabled = StepList.IsEnabled = !editing;
         PlayerView.Opacity = editing ? .32 : 1;
         Inspector.Visibility = StepHeader.Visibility = StepDetailsPanel.Visibility = Visible(!editing);
-        AnnotationInspector.Visibility = CanvasEditor.Visibility = DrawingToolbar.Visibility = Source.Visibility = Visible(editing);
+        AnnotationInspector.Visibility = CanvasEditor.Visibility = DrawingToolbar.Visibility =
+            ScreenshotControls.Visibility = Source.Visibility = Visible(editing);
     }
 
     private void EndImageEdit()
@@ -92,6 +122,8 @@ public partial class MainWindow
         CanvasEditor.Children.Clear();
         AnnotationInspector.Children.Clear();
         DrawingToolbar.Child = null;
+        ScreenshotControls.Children.RemoveRange(0, ScreenshotControls.Children.Count - 1);
+        annotationViewport = null;
         ImageMode(false);
         Refresh();
     }
@@ -102,36 +134,12 @@ public partial class MainWindow
         var source = Underlay();
         var frame = Frame;
         var surface = new AnnotationSurface(current);
-        CanvasEditor.Children.Add(new Viewbox { Child = surface, Stretch = Stretch.Uniform, Margin = new(5) });
-        var toolbar = new WrapPanel();
+        var viewport = annotationViewport = new AnnotationViewport(surface);
+        viewport.Template = (ControlTemplate)FindResource("AnnotationViewportTemplate");
+        CanvasEditor.Children.Add(viewport);
+        ScreenshotZoom.SelectedIndex = 0;
+        var toolbar = new StackPanel { Orientation = Orientation.Horizontal };
         DrawingToolbar.Child = toolbar;
-        var drawingTools = new StackPanel { Orientation = Orientation.Horizontal };
-        toolbar.Children.Add(drawingTools);
-        var tools = new Dictionary<MarkKind, Button>();
-        foreach (var (tool, glyph) in new[] { (MarkKind.Arrow, "↗"), (MarkKind.Outline, "□"), (MarkKind.Highlight, "▨"),
-                 (MarkKind.Number, "①"), (MarkKind.Text, "T"), (MarkKind.Underline, "U"), (MarkKind.Cover, "■") })
-        {
-            var button = ActionButton(glyph);
-            if (tool == MarkKind.Underline)
-                button.Content = new TextBlock { Text = "U", TextDecorations = TextDecorations.Underline };
-            button.FontFamily = new("Segoe UI Symbol");
-            button.FontSize = 19;
-            button.Width = 39;
-            button.Padding = new(0);
-            button.Margin = new(2, 0, 2, 0);
-            button.ToolTip = "Draw " + tool;
-            System.Windows.Automation.AutomationProperties.SetName(button, "Draw " + tool);
-            button.Click += (_, _) =>
-            {
-                surface.Tool = tool;
-                surface.Select(0);
-                surface.DrawNext = true;
-                surface.InvalidateVisual();
-                UpdateTools();
-            };
-            tools.Add(tool, button);
-            drawingTools.Children.Add(button);
-        }
         var root = AnnotationInspector;
         var notice = Text("", 13, false, Muted);
         notice.Margin = new(0, 8, 0, 0);
@@ -144,9 +152,7 @@ public partial class MainWindow
         Button IconAction(string label, string outline, bool primary = false, string? caption = null)
         {
             var button = ActionButton("", primary);
-            var icon = OutlineIcon(button, outline);
-            button.Content = caption == null ? icon : new StackPanel { Orientation = Orientation.Horizontal, Children =
-                { icon, new TextBlock { Text = caption, Margin = new(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center } } };
+            button.Content = caption == null ? OutlineIcon(button, outline) : IconLabel(button, outline, new TextBlock { Text = caption });
             button.Width = caption == null ? 35 : double.NaN;
             button.Height = 35;
             button.Margin = new(5, 0, 0, 0);
@@ -157,39 +163,90 @@ public partial class MainWindow
             return button;
         }
 
-        var save = IconAction("Save to step", "M2,1 H12 L15,4 V15 H1 V1 Z M4,1 V6 H11 V1 M4,15 V9 H12 V15", true, "Save");
-        var close = IconAction("Cancel screenshot editing", "M3,3 L13,13 M13,3 L3,13", caption: "Cancel");
-        save.Name = "SaveScreenshot";
-        toolbar.Children.Add(new StackPanel { Orientation = Orientation.Horizontal,
-            Margin = new(5, 0, 0, 0), Children = { close, save } });
+        var select = IconAction("Select annotation", "M3,1 L13,9 H8 L6,14 Z");
+        select.Margin = new Thickness(0);
+        select.Click += (_, _) => { surface.Select(surface.Selected); surface.Focus(); };
+        toolbar.Children.Add(select);
+        var tools = new Dictionary<MarkKind, Button>();
+        foreach (var (tool, icon) in new[]
+        {
+            (MarkKind.Arrow, "M2,14 L14,2 M7,2 H14 V9"), (MarkKind.Outline, "M2,3 H14 V13 H2 Z"),
+            (MarkKind.Text, "M3,5 V2 H13 V5 M8,2 V14 M5,14 H11"),
+            (MarkKind.Cover, "M2,3 H14 V13 H2 Z M5,6 H11 M5,8 H11 M5,10 H11")
+        })
+        {
+            var button = IconAction("Draw " + AnnotationLabel(tool), icon);
+            button.Click += (_, _) => { surface.Arm(tool); surface.Focus(); };
+            tools.Add(tool, button);
+            toolbar.Children.Add(button);
+        }
+        var more = IconAction("More annotation tools", "M4,6 L8,10 L12,6", caption: "More");
+        var menu = new ContextMenu { FontFamily = FontFamily, PlacementTarget = more, Placement = PlacementMode.Bottom };
+        foreach (var (tool, outline) in new[]
+        {
+            (MarkKind.Highlight, "M2,12 L8,3 L13,6 L7,15 H2 Z M6,11 L10,14"),
+            (MarkKind.Number, "M8,1 A7,7 0 1 1 8,15 A7,7 0 1 1 8,1 M6,6 L8,4 V12 M6,12 H10"),
+            (MarkKind.Underline, "M4,2 V8 A4,4 0 0 0 12,8 V2 M2,15 H14")
+        })
+        {
+            var option = new MenuItem { Header = AnnotationLabel(tool) };
+            option.Icon = OutlineIcon(option, outline);
+            option.Click += (_, _) => surface.Arm(tool);
+            menu.Items.Add(option);
+        }
+        menu.Closed += (_, _) => surface.Focus();
+        more.ContextMenu = menu;
+        more.Click += (_, _) => menu.IsOpen = true;
+        toolbar.Children.Add(more);
 
-        var export = IconAction("Save image as PNG…", "M15,8 V14 H1 V2 H7 M1,12 L5,8 L8,11 L11,9 L15,13 M9,5 L14,1 M10,1 H14 V5");
+        var save = IconAction("Save to step", SaveOutline, true, "Save");
+        const string closeOutline = "M3,3 L13,13 M13,3 L3,13";
+        var close = IconAction("Close screenshot editor", closeOutline, caption: "Close");
+        save.Name = "SaveScreenshot";
+        var draftStatus = Text("Unsaved changes", 12, false, Muted);
+        AutomationProperties.SetLiveSetting(draftStatus, AutomationLiveSetting.Polite);
+        var footer = new DockPanel();
+        DockChild(footer, save, Dock.Right);
+        DockChild(footer, close, Dock.Right);
+        footer.Children.Add(draftStatus);
+
+        var undo = IconAction("Undo annotation edit (Ctrl+Z)", "M6,2 L1,7 L6,12 M1,7 H10 A4,4 0 0 1 10,15 H7");
+        var redo = IconAction("Redo annotation edit (Ctrl+Y)", "M10,2 L15,7 L10,12 M15,7 H6 A4,4 0 0 0 6,15 H9");
+        ScreenshotControls.Children.Insert(0, undo);
+        ScreenshotControls.Children.Insert(1, redo);
+        undo.Click += (_, _) => surface.ChangeHistory(false);
+        redo.Click += (_, _) => surface.ChangeHistory(true);
+
+        var export = IconAction("Export flattened PNG…", ExportOutline, caption: "Export PNG…");
         var header = new DockPanel { Margin = new(0, 0, 0, 12) };
         DockChild(header, export, Dock.Right);
         header.Children.Add(Text("Screenshot", 20, true));
         DockChild(root, header);
-        var editLock = Text("Use Save or Cancel above the screenshot to resume playback and switch steps.", 13, true);
-        var lockPanel = new Border { CornerRadius = new(6), Padding = new(10, 8, 10, 8),
-            Margin = new(0, 0, 0, 12), Child = editLock };
-        lockPanel.SetResourceReference(BackgroundProperty, "Tint");
-        AutomationProperties.SetLiveSetting(editLock, AutomationLiveSetting.Polite);
-        DockChild(root, lockPanel);
+        var coverNotice = Text("Share the flattened PNG to keep covered areas hidden. The project keeps the original image.", 12, false, Muted);
+        coverNotice.Margin = new Thickness(0, 0, 0, 12);
+        AutomationProperties.SetLiveSetting(coverNotice, AutomationLiveSetting.Polite);
+        DockChild(root, coverNotice);
+        var footerBorder = new Border { Child = footer, Name = "ScreenshotActions", Padding = new(0, 8, 0, 0), BorderThickness = new(0, 1, 0, 0) };
+        footerBorder.SetResourceReference(BorderBrushProperty, "Line");
+        DockChild(root, footerBorder, Dock.Bottom);
         DockChild(root, notice, Dock.Bottom);
         var editor = new StackPanel();
         root.Children.Add(new ScrollViewer { Content = editor, Style = (Style)FindResource("InsetVerticalScroll") });
-        T FieldControl<T>(string label, T control) where T : Control
+        T FieldControl<T>(Panel panel, string label, T control) where T : Control
         {
             var title = Text(label, 13, true);
             title.Margin = new(0, 9, 0, 4);
             control.Style = (Style)FindResource(typeof(T));
             AutomationProperties.SetName(control, label);
-            editor.Children.Add(new StackPanel { Children = { title, control } });
+            panel.Children.Add(new StackPanel { Children = { title, control } });
             return control;
         }
-        TextBox Entry(string name, int limit, string content) => FieldControl(name, new TextBox { MaxLength = limit, Text = content });
+        TextBox Entry(Panel panel, string name, int limit, string content) =>
+            FieldControl(panel, name, new TextBox { MaxLength = limit, Text = content });
         var layers = new ListBox { Background = Palette("Field"), Foreground = Palette("Ink"), BorderBrush = Palette("Edge"),
             Margin = new(0, 6, 0, 7), MaxHeight = 174, Padding = new(4) };
         AutomationProperties.SetName(layers, "Layers, front to back");
+        ScrollViewer.SetHorizontalScrollBarVisibility(layers, ScrollBarVisibility.Disabled);
         editor.Children.Add(Text("Layers", 13, true));
         editor.Children.Add(layers);
         var noLayers = Text("Choose a tool and draw on the screenshot.", 12, false, Muted);
@@ -200,13 +257,36 @@ public partial class MainWindow
         var remove = IconAction("Remove layer", "M2,4 H14 M5,4 V2 H11 V4 M4,4 V14 H12 V4 M7,7 V11 M9,7 V11");
         var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(-5, 0, 0, 6), Children = { up, down, remove } };
         editor.Children.Add(row);
-        var color = FieldControl("Color", new ComboBox { ItemsSource = Enum.GetNames<MarkColor>(), SelectedIndex = 0 });
-        var caption = Entry("Caption", 96, "");
-        var kind = FieldControl("Background", new ComboBox { ItemsSource = Enum.GetNames<ScreenKind>(), SelectedIndex = (int)current.Kind });
-        var heading = Entry("Screen title", 72, current.Title.Length == 0 ? Active.Title : current.Title);
-        var field = Entry("Label or message", 48, current.Field.Length == 0 ? "Name" : current.Field);
-        var value = Entry("Example", 96, current.Value);
-        var action = Entry("Button text", 32, current.Button.Length == 0 ? "Continue" : current.Button);
+        var properties = new StackPanel { Margin = new(0, 4, 0, 0) };
+        editor.Children.Add(properties);
+        var colorLabel = Text("Color", 13, true);
+        properties.Children.Add(colorLabel);
+        var swatches = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(-5, 4, 0, 0) };
+        var colors = new Dictionary<MarkColor, Button>();
+        foreach (var ink in Enum.GetValues<MarkColor>())
+        {
+            var swatch = ActionButton("");
+            swatch.Width = swatch.Height = 33;
+            swatch.Padding = new Thickness(0);
+            swatch.Margin = new(5, 0, 0, 0);
+            swatch.ToolTip = ink.ToString();
+            AutomationProperties.SetName(swatch, $"{ink} annotation color");
+            swatch.Content = new Border { Width = 16, Height = 16, CornerRadius = new(8), Background = SlideImage.MarkInk(ink) };
+            swatches.Children.Add(swatch);
+            colors.Add(ink, swatch);
+        }
+        properties.Children.Add(swatches);
+        var caption = Entry(properties, "Caption", 96, "");
+        caption.IsUndoEnabled = false;
+        caption.LostKeyboardFocus += (_, _) => surface.EndCaptionEdit();
+        var backgroundFields = new StackPanel();
+        editor.Children.Add(new Expander { Header = "Background", Content = backgroundFields,
+            Style = (Style)FindResource("ChatExpander"), Margin = new(0, 12, 0, 0) });
+        var kind = FieldControl(backgroundFields, "Type", new ComboBox { ItemsSource = Enum.GetNames<ScreenKind>(), SelectedIndex = (int)current.Kind });
+        var heading = Entry(backgroundFields, "Screen title", 72, current.Title.Length == 0 ? Active.Title : current.Title);
+        var field = Entry(backgroundFields, "Label or message", 48, current.Field.Length == 0 ? "Name" : current.Field);
+        var value = Entry(backgroundFields, "Example", 96, current.Value);
+        var action = Entry(backgroundFields, "Button text", 32, current.Button.Length == 0 ? "Continue" : current.Button);
         bool updating = false;
         Screenshot Collect(bool includeMarks = true)
         {
@@ -219,13 +299,17 @@ public partial class MainWindow
         }
         void UpdateTools()
         {
-            foreach (var (tool, button) in tools)
-            {
-                button.SetResourceReference(BackgroundProperty, surface.Tool == tool ? "Tint" : "Surface");
-                button.SetResourceReference(BorderBrushProperty, surface.Tool == tool ? "Blue" : "Surface");
-            }
-            Source.Text = surface.DrawNext ? $"Drag to add {surface.Tool}. Choose a layer to edit it." :
-                "Drag to move, pull a handle to resize, or draw in empty space.";
+            SetSelected(select, !surface.DrawNext);
+            foreach (var (tool, button) in tools) SetSelected(button, surface.DrawNext && surface.Tool == tool);
+            SetSelected(more, surface.DrawNext && !tools.ContainsKey(surface.Tool));
+            Source.Text = surface.DrawNext ? $"Drag to add {AnnotationLabel(surface.Tool).ToLowerInvariant()}." :
+                surface.Active != null ? "Drag to move or use arrow keys to nudge." : "";
+        }
+        void SetSelected(Button button, bool selected)
+        {
+            button.SetResourceReference(BackgroundProperty, selected ? "Tint" : "Surface");
+            button.SetResourceReference(BorderBrushProperty, selected ? "Blue" : "Surface");
+            AutomationProperties.SetItemStatus(button, selected ? "Selected" : "");
         }
         void Validate(bool background)
         {
@@ -236,15 +320,13 @@ public partial class MainWindow
                 {
                     foreach (var box in new[] { heading, field, value, action })
                         ((FrameworkElement)box.Parent).Visibility = Visible(kind.SelectedIndex != 0);
-                    surface.SetBackground(SlideImage.Render(Collect(false), frame.Width, frame.Height, source));
+                    viewport.SetBackground(SlideImage.Render(Collect(false), frame.Width, frame.Height, source));
                 }
                 var design = Collect();
                 imageChanged = current with { Marks = design.Marks } != design || !current.Marks.SequenceEqual(design.Marks);
                 save.IsEnabled = imageChanged;
                 export.IsEnabled = true;
-                SetNotice(design.Marks.Length == Screenshot.MaxMarks ? "All eight layers are in use. Select one to edit or remove." :
-                    surface.Tool == MarkKind.Cover || design.Marks.Any(mark => mark.Kind == MarkKind.Cover)
-                    ? "Covers hide pixels in exports. Your original image stays in the project." : "");
+                SetNotice(design.Marks.Length == Screenshot.MaxMarks ? "All eight layers are in use." : "");
             }
             catch (StudioException ex)
             {
@@ -252,27 +334,64 @@ public partial class MainWindow
                 SetNotice(ex.Message);
                 save.IsEnabled = export.IsEnabled = false;
             }
+            draftStatus.Visibility = Visible(imageChanged);
+            coverNotice.Visibility = Visible(surface.DrawNext && surface.Tool == MarkKind.Cover ||
+                surface.Layers.Any(mark => mark.Kind == MarkKind.Cover));
+            string label = imageChanged ? "Discard" : "Close";
+            if (close.Tag as string != label)
+            {
+                close.Tag = label;
+                SetCommandIcon(close, label, closeOutline);
+                string description = imageChanged ? "Discard screenshot changes" : "Close screenshot editor";
+                close.ToolTip = description;
+                AutomationProperties.SetName(close, description);
+            }
         }
         void Sync()
         {
             updating = true;
-            layers.Items.Clear();
+            int index = 0;
+            ListBoxItem? selectedLayer = null;
             foreach (var item in surface.Layers.Reverse())
             {
-                var layer = new ListBoxItem { Tag = item.Slot, Content = $"{item.Slot:00}    {item.Kind}   ·   {item.Color}", Padding = new(8, 5, 8, 5) };
-                layers.Items.Add(layer);
-                if (item.Slot == surface.Selected) layers.SelectedItem = layer;
+                ListBoxItem layer;
+                if (index < layers.Items.Count) layer = (ListBoxItem)layers.Items[index];
+                else
+                {
+                    layer = new ListBoxItem { Padding = new(8, 5, 8, 5) };
+                    layers.Items.Add(layer);
+                }
+                index++;
+                layer.Tag = item.Slot;
+                string label = string.IsNullOrWhiteSpace(item.Caption)
+                    ? $"{AnnotationLabel(item.Kind)}  ·  {item.Color}" : $"{AnnotationLabel(item.Kind)}  ·  {item.Caption}";
+                if (layer.Content is not TextBlock text)
+                {
+                    text = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap };
+                    layer.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+                    layer.Content = text;
+                }
+                text.Text = label;
+                AutomationProperties.SetName(layer, label);
+                if (item.Slot == surface.Selected) selectedLayer = layer;
             }
+            while (layers.Items.Count > index) layers.Items.RemoveAt(layers.Items.Count - 1);
+            layers.SelectedItem = selectedLayer;
             layers.Visibility = row.Visibility = Visible(layers.Items.Count > 0);
             noLayers.Visibility = Visible(layers.Items.Count == 0);
             var mark = surface.Active;
             if (mark != null) surface.Color = mark.Color;
-            color.SelectedIndex = (int)surface.Color;
+            properties.Visibility = Visible(mark != null || surface.DrawNext);
+            colorLabel.Visibility = swatches.Visibility = Visible((mark?.Kind ?? surface.Tool) != MarkKind.Cover ||
+                (mark?.Caption.Length ?? 0) > 0);
+            foreach (var (ink, button) in colors) SetSelected(button, surface.Color == ink);
             caption.Text = mark?.Caption ?? "";
             ((FrameworkElement)caption.Parent).Visibility = Visible(mark != null);
             remove.IsEnabled = mark != null;
             up.IsEnabled = layers.SelectedIndex > 0;
             down.IsEnabled = mark != null && layers.SelectedIndex < layers.Items.Count - 1;
+            undo.IsEnabled = surface.CanUndo;
+            redo.IsEnabled = surface.CanRedo;
             updating = false;
             UpdateTools();
             Validate(false);
@@ -285,17 +404,17 @@ public partial class MainWindow
         up.Click += (_, _) => surface.Reorder(1);
         down.Click += (_, _) => surface.Reorder(-1);
         remove.Click += (_, _) => surface.Remove();
-        color.SelectionChanged += (_, _) =>
-        {
-            if (updating) return;
-            surface.SetStyle((MarkColor)color.SelectedIndex, caption.Text);
-            Sync();
-        };
+        foreach (var (ink, button) in colors)
+            button.Click += (_, _) =>
+            {
+                bool drawing = surface.Active == null;
+                surface.SetStyle(ink, caption.Text);
+                if (drawing) Sync();
+            };
         caption.TextChanged += (_, _) =>
         {
             if (updating) return;
-            surface.SetStyle(surface.Color, caption.Text);
-            Validate(false);
+            surface.SetStyle(surface.Color, caption.Text, captionEdit: true);
         };
         kind.SelectionChanged += (_, _) => Validate(true);
         foreach (var box in new[] { heading, field, value, action }) box.TextChanged += (_, _) => Validate(true);
@@ -329,6 +448,7 @@ public partial class MainWindow
         ImageMode(true);
         Sync();
         Validate(true);
-        imageChanged = false;
     }
+
+    private static string AnnotationLabel(MarkKind kind) => kind == MarkKind.Outline ? "Box" : kind.ToString();
 }

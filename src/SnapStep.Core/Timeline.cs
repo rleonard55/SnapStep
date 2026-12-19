@@ -192,6 +192,19 @@ public sealed class Timeline
         return proposal;
     }
 
+    internal Step PreviewGuidance(string id, IReadOnlyList<StepCommand> commands, CueEdit? cue)
+    {
+        var current = Current;
+        try
+        {
+            return PrepareCore(current.Revision, Origin.Author, commands, "", null, null, cue).Result.Single(step => step.Id == id);
+        }
+        catch (StudioException ex) when (ex.Code == "no_change")
+        {
+            return current.Get(id);
+        }
+    }
+
     public void EditScreenshot(long revision, string id, Screenshot visual)
     {
         Check(revision);

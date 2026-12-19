@@ -83,7 +83,7 @@ public partial class MainWindow
         }
         var prior = timeline.Current.Steps.Take(StepIndex).LastOrDefault(s => !s.Hidden);
         var next = timeline.Current.Steps.Skip(StepIndex + 1).FirstOrDefault(s => !s.Hidden);
-        shot = CameraShot.Plan(Active, Frame, demo).Between(Adjacent(prior), Adjacent(next));
+        shot = CameraShot.Plan(DisplayStep, Frame, demo).Between(Adjacent(prior), Adjacent(next));
         SampleOverlay.Children.Clear();
         RecordingOverlay.Children.Clear();
         typingField = null;
@@ -208,9 +208,10 @@ public partial class MainWindow
     {
         UpdateCamera();
         if (displayed is not { } demo || arrival == null || stroke == null) return;
+        int seconds = DisplayStep.Seconds;
         bool animate = previewPosition && SystemParameters.ClientAreaAnimation && demo.Motion != CursorMotion.Instant;
         double t = previewPosition ? fraction : 1;
-        double reach = ActionSounds.Reach(Active.Seconds) / Active.Seconds;
+        double reach = ActionSounds.Reach(seconds) / seconds;
         var (x, y) = animate && t < reach ? arrival.Position(t / reach, demo.Motion != CursorMotion.Recorded) :
             demo.HasDestination ? stroke.Position(animate ? (t - reach) / ActionSounds.StrokeFraction : 1, demo.Motion != CursorMotion.Recorded) :
             (demo.Target.X, demo.Target.Y);
@@ -218,7 +219,7 @@ public partial class MainWindow
         pointer.Visibility = Visible(typingField == null || !previewPosition);
         Canvas.SetLeft(pointer, pos.X + (previewPosition ? 0 : 8));
         Canvas.SetTop(pointer, pos.Y + (previewPosition ? 0 : 9));
-        double phase = (t - reach) * Active.Seconds / ActionSounds.RippleSeconds;
+        double phase = (t - reach) * seconds / ActionSounds.RippleSeconds;
         // Fade the cursor after a click so the label stays readable.
         pointer.Opacity = previewPosition && demo.Action is Gesture.Click or Gesture.RightClick or Gesture.DoubleClick
             ? Math.Clamp(((demo.Action == Gesture.DoubleClick ? 2 : 1) - phase) * 2, 0, 1) : 1;
@@ -227,7 +228,7 @@ public partial class MainWindow
         bool allowMotion = SystemParameters.ClientAreaAnimation;
         int clicks = demo.Action == Gesture.DoubleClick ? 2 : demo.Action is Gesture.Click or Gesture.RightClick ? 1 : 0;
         double click = previewPosition && allowMotion
-            ? FocusOutline.ClickStrength(clicks, ActionPosition - ActionSounds.Reach(Active.Seconds)) : 0;
+            ? FocusOutline.ClickStrength(clicks, ActionPosition - ActionSounds.Reach(seconds)) : 0;
         if (focusOutline.Ring)
         {
             var bounds = FocusOutline.Circle(MapToCanvas(demo.Target), 1 + FocusOutline.ClickScale * click);
@@ -240,13 +241,13 @@ public partial class MainWindow
             }
         }
         focusOutline.Opacity = allowMotion
-            ? FocusOutline.WithClick(FocusOutline.Intensity(playhead - segment.Start), click) : FocusOutline.Rest;
+            ? FocusOutline.WithClick(FocusOutline.Intensity(stepPreview?.Elapsed ?? playhead - segment.Start), click) : FocusOutline.Rest;
         if (inputDisplay == null) return;
         if (typingField != null)
         {
             typingField.Visibility = Visible(previewPosition);
-            string text = TypingPlayback.At(demo.Input, letters, t * Active.Seconds,
-                ActionSounds.InputStart(demo, Active.Seconds), Active.Seconds, !SystemParameters.ClientAreaAnimation)
+            string text = TypingPlayback.At(demo.Input, letters, t * seconds,
+                ActionSounds.InputStart(demo, seconds), seconds, !SystemParameters.ClientAreaAnimation)
                 .ReplaceLineEndings(" ");
             if (inputDisplay.Text != text)
             {
@@ -259,7 +260,7 @@ public partial class MainWindow
             }
             return;
         }
-        double from = ActionSounds.InputStart(demo, Active.Seconds) / Active.Seconds;
+        double from = ActionSounds.InputStart(demo, seconds) / seconds;
         double progress = Math.Clamp((t - from) / Math.Max(.1, (1 - from) * .8), 0, 1);
         int count = (int)(letters.Length * progress);
         inputDisplay.Text = previewPosition && t < from ? "" :
@@ -305,7 +306,7 @@ public partial class MainWindow
             {
                 var area = zoom.TransformBounds(InteractionArea(demo, outline: true));
                 if (focusOutline.Ring) area.Union(FocusOutline.Circle(zoom.Transform(MapToCanvas(demo.Target))));
-                var card = InstructionCard(area, recordingBubble.DesiredSize, Active.Placement);
+                var card = InstructionCard(area, recordingBubble.DesiredSize, DisplayStep.Placement);
                 Place(recordingBubble, card.X, card.Y);
                 Place(recordingMarker, card.X + 8, card.Y + (card.Height - 26) / 2);
             }
